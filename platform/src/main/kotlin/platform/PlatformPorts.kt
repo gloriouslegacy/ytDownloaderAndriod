@@ -40,7 +40,7 @@ object PlatformPorts {
                     },
                     logger,
                 ),
-            http = JavaHttp("ytDownloaderAndroid/${pkg.versionName}", logger),
+            http = JavaHttp("ytDownloaderAndroid/${pkg.versionName}", paths.filesDir, logger),
             store = FileTextStore(paths.filesDir, logger),
             workDir = FileWorkDir(paths.workDir, logger),
             media = MediaStoreSaver(app.contentResolver, paths.workDir, logger),

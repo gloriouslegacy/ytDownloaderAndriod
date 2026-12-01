@@ -10,14 +10,24 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
-import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
+import java.io.UncheckedIOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URL
+import java.nio.file.FileSystemException
+import java.nio.file.Files
+import java.nio.file.InvalidPathException
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.StandardOpenOption.CREATE_NEW
+import java.nio.file.StandardOpenOption.WRITE
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.HttpsURLConnection
 
@@ -39,9 +49,11 @@ internal class HttpFailure(
  * https + GitHub 릴리스 호스트만 허용하고 리다이렉트는 직접 따라가며 매 홉을 다시 검사한다.
  *
  * @param userAgent `ytDownloaderAndroid/<ver>`.
+ * @param writeRoot download dest 를 허용하는 루트(filesDir).
  */
 internal class JavaHttp(
     private val userAgent: String,
+    private val writeRoot: String,
     private val logger: Logger,
 ) : Http {
     private val seq = AtomicInteger()
@@ -53,19 +65,13 @@ internal class JavaHttp(
         maxBytes: Int,
     ): IoResult<String> = text("getText", url, maxBytes)
 
-    /** dest 에 받는다. 실패하면 받던 dest 를 지운다. */
+    /** dest(writeRoot 아래만, 연결 전 검사)에 받는다. 실패해도 기존 dest 는 그대로다. */
     override suspend fun download(
         url: String,
         dest: String,
     ): IoResult<Long> =
-        request("download", url, DOWNLOAD_IDLE_TIMEOUT_MS, { it }) { conn ->
-            val file = File(dest)
-            try {
-                conn.inputStream.use { input -> FileOutputStream(file).use { input.copyTo(it, BUFFER_BYTES) } }
-            } catch (e: IOException) {
-                file.delete()
-                throw e
-            }
+        request("download", url, DOWNLOAD_IDLE_TIMEOUT_MS, { it }) {
+            checkDest(writeRoot, dest).let { target -> { conn -> receive(target, DOWNLOAD_MAX_BYTES) { conn.inputStream } } }
         }
 
     private suspend fun text(
@@ -73,23 +79,24 @@ internal class JavaHttp(
         url: String,
         maxBytes: Int,
     ): IoResult<String> =
-        request(action, url, META_READ_TIMEOUT_MS, { it.length.toLong() }) { conn ->
-            String(conn.inputStream.use { readCapped(it, maxBytes) }, Charsets.UTF_8)
+        request(action, url, META_READ_TIMEOUT_MS, { it.length.toLong() }) {
+            { conn -> String(conn.inputStream.use { readCapped(it, maxBytes) }, Charsets.UTF_8) }
         }
 
-    /** 열기·리다이렉트·상태 확인 뒤 read. IOException 은 IoResult.Err 로 번역하고 요청마다 한 줄 로그. */
+    /** prepare(연결 전, read 를 돌려줌)·열기·리다이렉트·상태 확인 뒤 read. 실패는 IoResult.Err 로 번역하고 요청마다 한 줄 로그. */
     private suspend fun <T> request(
         action: String,
         url: String,
         readTimeoutMs: Int,
         bytes: (T) -> Long,
-        read: (HttpsURLConnection) -> T,
+        prepare: () -> (HttpsURLConnection) -> T,
     ): IoResult<T> =
         withContext(Dispatchers.IO) {
             val fields = mutableMapOf<String, Any?>("op" to "http-${seq.incrementAndGet()}", "action" to action)
             val start = System.nanoTime()
             val result: IoResult<T> =
                 try {
+                    val read = prepare()
                     val conn = openFollowing(url, readTimeoutMs)
                     try {
                         val status = conn.responseCode
@@ -103,6 +110,12 @@ internal class JavaHttp(
                     }
                 } catch (e: IOException) {
                     e.toHttpErr()
+                } catch (e: UncheckedIOException) {
+                    (e.cause ?: IOException(e)).toHttpErr()
+                } catch (e: InvalidPathException) {
+                    e.toIoErr()
+                } catch (e: SecurityException) {
+                    e.toIoErr()
                 }
             fields["ms"] = (System.nanoTime() - start) / NANOS_PER_MS
             when (result) {
@@ -158,6 +171,9 @@ internal class JavaHttp(
         /** 릴리스 JSON 크기 상한(실제 latest 응답은 수십 KiB). */
         const val JSON_MAX_BYTES = 1024 * 1024
 
+        /** download 크기 상한(yt-dlp 단일 파일은 수십 MiB 이하). */
+        const val DOWNLOAD_MAX_BYTES = 64L * 1024 * 1024
+
         /** GitHub API·릴리스 페이지와 릴리스 파일 리다이렉트 대상. */
         val ALLOWED_HOSTS =
             setOf(
@@ -175,15 +191,53 @@ internal class JavaHttp(
                 } catch (e: URISyntaxException) {
                     throw HttpFailure(IoError.Io, "bad url: ${e.reason}", e)
                 }
+            val host = uri.host?.lowercase(Locale.ROOT)
             val reason =
                 when {
                     !"https".equals(uri.scheme, ignoreCase = true) -> "scheme=${uri.scheme}"
                     uri.rawUserInfo != null -> "userinfo"
                     uri.port != -1 && uri.port != HTTPS_PORT -> "port=${uri.port}"
-                    uri.host?.lowercase() !in ALLOWED_HOSTS -> "host=${uri.host}"
+                    host !in ALLOWED_HOSTS -> "host=${uri.host}"
+                    URL(url).host.lowercase(Locale.ROOT) != host -> "host mismatch"
                     else -> return url
                 }
             throw HttpFailure(IoError.Io, "rejected url $reason")
+        }
+
+        /** dest 가 root 안(정규화·canonical 일치)이고 NUL·링크가 없으면 그 Path. 아니면 HttpFailure(Io). */
+        fun checkDest(
+            root: String,
+            dest: String,
+        ): Path {
+            val base = File(root).absoluteFile.normalize()
+            val file = File(dest).absoluteFile.normalize()
+            val rel = if ('\u0000' in dest) null else file.relativeToOrNull(base)
+            val reason =
+                when {
+                    rel == null || rel.path.isEmpty() || rel.startsWith("..") -> "outside root"
+                    Files.isSymbolicLink(file.toPath()) || File(base.canonicalFile, rel.path) != file.canonicalFile -> "link"
+                    else -> return file.toPath()
+                }
+            throw HttpFailure(IoError.Io, "rejected dest $reason")
+        }
+
+        /** `<target>.part` 에 maxBytes 까지 받고 성공하면 target 으로 원자 이동. 실패하면 .part 만 지운다(기존 target 보존). */
+        fun receive(
+            target: Path,
+            maxBytes: Long,
+            open: () -> InputStream,
+        ): Long {
+            val part = target.resolveSibling("${target.fileName}.part")
+            var ok = false
+            try {
+                Files.deleteIfExists(part)
+                val n = open().use { input -> Files.newOutputStream(part, CREATE_NEW, WRITE).use { copyCapped(input, it, maxBytes) } }
+                Files.move(part, target, ATOMIC_MOVE, REPLACE_EXISTING)
+                ok = true
+                return n
+            } finally {
+                if (!ok) part.toFile().delete()
+            }
         }
 
         /** Location 을 current 기준으로 풀고 checkUrl. Location 이 없으면 HttpFailure(Network). */
@@ -218,8 +272,27 @@ private fun IOException.toHttpErr(): IoResult.Err {
             this is HttpFailure -> error
             this is SocketTimeoutException -> IoError.Timeout
             message.orEmpty().contains("No space left", ignoreCase = true) -> IoError.NoSpace
-            this is FileNotFoundException -> IoError.Io
+            this is FileNotFoundException || this is FileSystemException -> IoError.Io
             else -> IoError.Network
         }
     return IoResult.Err(error, "${javaClass.simpleName}: ${message.orEmpty()}")
+}
+
+private fun RuntimeException.toIoErr(): IoResult.Err = IoResult.Err(IoError.Io, "${javaClass.simpleName}: ${message.orEmpty()}")
+
+/** maxBytes 를 넘는 순간 더 쓰지 않고 HttpFailure(Io). */
+private fun copyCapped(
+    input: InputStream,
+    out: OutputStream,
+    maxBytes: Long,
+): Long {
+    val buf = ByteArray(BUFFER_BYTES)
+    var total = 0L
+    while (true) {
+        val n = input.read(buf)
+        if (n < 0) return total
+        if (total + n > maxBytes) throw HttpFailure(IoError.Io, "body over $maxBytes bytes")
+        out.write(buf, 0, n)
+        total += n
+    }
 }

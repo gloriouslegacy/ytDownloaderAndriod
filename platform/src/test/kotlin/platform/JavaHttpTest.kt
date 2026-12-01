@@ -9,10 +9,13 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 
 // 네트워크 접속 없이 검사: 타임아웃·UA 설정, URL 정책, 본문 상한, 거부 경로의 IoResult.
 class JavaHttpTest {
@@ -31,7 +34,7 @@ class JavaHttpTest {
             }
         }
 
-    private val http = JavaHttp("ytDownloaderAndroid/1.2.3", logger)
+    private val http by lazy { JavaHttp("ytDownloaderAndroid/1.2.3", tmp.root.path, logger) }
 
     private fun rejected(url: String): IoError = assertThrows(HttpFailure::class.java) { JavaHttp.checkUrl(url) }.error
 
@@ -103,4 +106,72 @@ class JavaHttpTest {
             assertFalse(dest.exists())
             assertEquals(listOf(LogLevel.Warn, LogLevel.Warn, LogLevel.Warn), levels)
         }
+
+    @Test
+    fun destOutsideRootOrLinkIsRejected() {
+        val root = tmp.newFolder("files")
+        val outside = tmp.newFile("outside")
+        val link = File(root, "link").toPath()
+        Files.createSymbolicLink(link, outside.toPath())
+        val dirLink = File(root, "dir").toPath()
+        Files.createSymbolicLink(dirLink, tmp.root.toPath())
+        val dangling = File(root, "dangling").toPath()
+        Files.createSymbolicLink(dangling, File(tmp.root, "missing").toPath())
+        assertEquals(File(root, "yt-dlp").toPath(), JavaHttp.checkDest(root.path, "${root.path}/yt-dlp"))
+        listOf(
+            outside.path,
+            "${root.path}/../outside",
+            root.path,
+            "${root.path}/a\u0000b",
+            link.toString(),
+            "$dirLink/outside",
+            dangling.toString(),
+        ).forEach {
+            val e = assertThrows(it, HttpFailure::class.java) { JavaHttp.checkDest(root.path, it) }
+            assertEquals(IoError.Io, e.error)
+        }
+    }
+
+    @Test
+    fun destIsCheckedBeforeUrlAndConnection() =
+        runBlocking {
+            val details = mutableListOf<Any?>()
+            val capture =
+                object : Logger {
+                    override fun log(
+                        level: LogLevel,
+                        event: String,
+                        fields: Map<String, Any?>,
+                    ) {
+                        details += fields["detail"]
+                    }
+                }
+            val outside = File(tmp.newFolder("other"), "yt-dlp")
+            val err = JavaHttp("ua", tmp.newFolder("files").path, capture).download("https://evil.example/a", outside.path)
+            assertEquals(IoError.Io, (err as IoResult.Err).error)
+            assertTrue(err.detail, err.detail.contains("rejected dest"))
+            assertEquals(1, details.size)
+            assertFalse(outside.exists())
+        }
+
+    @Test
+    fun receiveMovesPartIntoPlaceOnSuccess() {
+        val target = File(tmp.root, "yt-dlp")
+        target.writeText("old")
+        val body = ByteArray(10) { it.toByte() }
+        assertEquals(10L, JavaHttp.receive(target.toPath(), 10) { body.inputStream() })
+        assertArrayEquals(body, target.readBytes())
+        assertFalse(File(tmp.root, "yt-dlp.part").exists())
+    }
+
+    @Test
+    fun receiveOverLimitOrOpenFailureKeepsExistingDest() {
+        val target = File(tmp.root, "yt-dlp")
+        target.writeText("old")
+        val over = assertThrows(HttpFailure::class.java) { JavaHttp.receive(target.toPath(), 9) { ByteArray(10).inputStream() } }
+        assertEquals(IoError.Io, over.error)
+        assertThrows(IOException::class.java) { JavaHttp.receive(target.toPath(), 10) { throw IOException("open") } }
+        assertEquals("old", target.readText())
+        assertFalse(File(tmp.root, "yt-dlp.part").exists())
+    }
 }
