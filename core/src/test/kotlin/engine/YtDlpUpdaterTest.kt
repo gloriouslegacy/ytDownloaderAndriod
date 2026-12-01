@@ -9,6 +9,7 @@ import io.github.gloriouslegacy.ytdownloader.fakes.FakeWorkDir
 import io.github.gloriouslegacy.ytdownloader.fakes.FixedClock
 import io.github.gloriouslegacy.ytdownloader.fakes.RecordingLogger
 import io.github.gloriouslegacy.ytdownloader.model.ToolId
+import io.github.gloriouslegacy.ytdownloader.model.ToolVersions
 import io.github.gloriouslegacy.ytdownloader.model.ToolsState
 import io.github.gloriouslegacy.ytdownloader.port.IoError
 import io.github.gloriouslegacy.ytdownloader.port.IoResult
@@ -173,6 +174,35 @@ class YtDlpUpdaterTest {
             assertNull(restarted.installPending(FakeGate()))
         }
 
+    @Test
+    fun pendingNotInstalledAfterFailedNewerDownload() =
+        ready {
+            http.text[ToolSources.ytDlpSums(NEWER)] = IoResult.Ok("${"c".repeat(64)}  yt-dlp\n")
+            // 해시 불일치(받았지만 SUMS 와 다름) · 네트워크 실패(받기 실패) 둘 다 staged 를 믿을 수 없다.
+            for ((download, reason) in listOf(IoResult.Ok(3_000_000L) to UpdateFailure.Checksum, NOT_FOUND to UpdateFailure.Network)) {
+                http.json[ToolSources.YTDLP_LATEST_RELEASE] = IoResult.Ok("""{"tag_name":"$LATEST"}""")
+                assertEquals(UpdateResult.Denied, updater.updateNow(FakeGate(allow = false)))
+                http.json[ToolSources.YTDLP_LATEST_RELEASE] = IoResult.Ok("""{"tag_name":"$NEWER"}""")
+                http.files[ToolSources.ytDlpDownload(NEWER)] = download
+                assertEquals(UpdateResult.Failed(reason), updater.updateNow(FakeGate()))
+                assertNull(updater.installPending(FakeGate()))
+            }
+            assertTrue(fakeTools.installed.isEmpty())
+        }
+
+    @Test
+    fun pendingSkippedWhenCurrentIsNotOlder() =
+        ready {
+            assertEquals(UpdateResult.Denied, updater.autoCheck(FakeGate(allow = false)))
+            fakeTools.prepareResult = IoResult.Ok(ToolVersions(ALL_TOOLS.versions + (ToolId.YtDlp to NEWER)))
+            assertTrue(tools.reset(FakeGate()))
+            val gate = FakeGate()
+            assertNull(updater.installPending(gate))
+            assertTrue(gate.calls.isEmpty())
+            assertTrue(fakeTools.installed.isEmpty())
+            assertEquals(NEWER, ytDlp())
+        }
+
     private fun assertKeptWithoutInstall(
         expected: UpdateFailure,
         gate: FakeGate,
@@ -289,7 +319,9 @@ class YtDlpUpdaterTest {
 
     private companion object {
         const val LATEST = "2026.11.20"
+        const val NEWER = "2026.11.30"
         const val STAGED = "/files/yt-dlp.staged"
+        val NOT_FOUND = IoResult.Err(IoError.HttpStatus, "404")
         val HASH = "0123456789abcdef".repeat(4)
         val SUMS = "${"a".repeat(64)}  yt-dlp.exe\n${HASH.uppercase()}  yt-dlp\n${"b".repeat(64)}  yt-dlp_linux\n"
     }
