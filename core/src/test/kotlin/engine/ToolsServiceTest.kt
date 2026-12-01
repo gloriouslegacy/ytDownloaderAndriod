@@ -9,8 +9,13 @@ import io.github.gloriouslegacy.ytdownloader.model.ToolVersions
 import io.github.gloriouslegacy.ytdownloader.model.ToolsState
 import io.github.gloriouslegacy.ytdownloader.port.IoError
 import io.github.gloriouslegacy.ytdownloader.port.IoResult
+import io.github.gloriouslegacy.ytdownloader.port.Tools
 import io.github.gloriouslegacy.ytdownloader.rules.ToolSources
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -115,4 +120,55 @@ class ToolsServiceTest {
             assertEquals(2, tools.prepareCount)
             assertEquals(ToolsState.Ready, service.state.value)
         }
+
+    @Test
+    fun prepareCancelledMidwayReturnsToNotReadyAndRetrySucceeds() =
+        runTest {
+            val hanging = HangingTools(tools)
+            val svc = ToolsService(hanging, FixedClock(), RecordingLogger())
+            val job = launch { svc.prepare() }
+            yield()
+            assertEquals(ToolsState.Preparing, svc.state.value)
+            job.cancelAndJoin()
+            assertEquals(ToolsState.NotReady, svc.state.value)
+
+            hanging.hang = false
+            svc.prepare()
+            assertEquals(ToolsState.Ready, svc.state.value)
+        }
+
+    @Test
+    fun resetCancelledMidwayStillEndsGateAndReturnsToNotReady() =
+        runTest {
+            val hanging = HangingTools(tools)
+            val svc = ToolsService(hanging, FixedClock(), RecordingLogger())
+            val gate = SuspendingEndGate()
+            val job = launch { svc.reset(gate) }
+            yield()
+            job.cancelAndJoin()
+            assertEquals(listOf("start", "end"), gate.calls)
+            assertEquals(ToolsState.NotReady, svc.state.value)
+            assertNull(svc.versions.value)
+        }
+}
+
+/** prepare 가 hang 동안 취소될 때까지 멈추는 Tools(나머지는 FakeTools 위임). */
+private class HangingTools(
+    private val delegate: FakeTools,
+) : Tools by delegate {
+    var hang = true
+
+    override suspend fun prepare(): IoResult<ToolVersions> = if (hang) awaitCancellation() else delegate.prepare()
+}
+
+/** end 가 중단 지점을 지나는 게이트: 취소된 문맥에서 NonCancellable 없이 부르면 end 가 기록되지 않는다. */
+private class SuspendingEndGate : ToolGate {
+    val calls = mutableListOf<String>()
+
+    override suspend fun start(): Boolean = true.also { calls += "start" }
+
+    override suspend fun end() {
+        yield()
+        calls += "end"
+    }
 }

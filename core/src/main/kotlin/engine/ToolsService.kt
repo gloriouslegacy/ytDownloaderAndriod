@@ -10,12 +10,15 @@ import io.github.gloriouslegacy.ytdownloader.port.IoResult
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
 import io.github.gloriouslegacy.ytdownloader.port.Logger
 import io.github.gloriouslegacy.ytdownloader.port.Tools
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
@@ -49,7 +52,7 @@ class ToolsService(
     suspend fun prepare() =
         mutex.withLock {
             if (stateFlow.value == ToolsState.Ready) return@withLock
-            prepareLocked("tools-prepare-${seq.incrementAndGet()}", clock.now())
+            notReadyOnCancel { prepareLocked("tools-prepare-${seq.incrementAndGet()}", clock.now()) }
         }
 
     /** [도구 다시 준비]: 게이트를 얻으면 지우고 같은 절차로 준비한다. 큐에 진행·대기 항목이 있으면 아무것도 안 하고 false. */
@@ -62,14 +65,16 @@ class ToolsService(
         }
         try {
             mutex.withLock {
-                stateFlow.value = ToolsState.Preparing
-                when (val removed = tools.reset()) {
-                    is IoResult.Err -> fail(op, started, failureOf(removed.error), "detail" to removed.detail)
-                    is IoResult.Ok -> prepareLocked(op, started)
+                notReadyOnCancel {
+                    stateFlow.value = ToolsState.Preparing
+                    when (val removed = tools.reset()) {
+                        is IoResult.Err -> fail(op, started, failureOf(removed.error), "detail" to removed.detail)
+                        is IoResult.Ok -> prepareLocked(op, started)
+                    }
                 }
             }
         } finally {
-            gate.end()
+            withContext(NonCancellable) { gate.end() }
         }
         return true
     }
@@ -108,6 +113,17 @@ class ToolsService(
         val code = err?.let { failureOf(it.error) } ?: ToolFailure.VersionCheck
         val cleaned = tools.reset() is IoResult.Ok
         fail(op, started, code, "detail" to (err?.detail ?: "version missing"), "cleaned" to cleaned)
+    }
+
+    /** 준비 도중 취소되면 Preparing 에 멈춰 있지 않게 NotReady 로 되돌린다(다음 prepare 가 다시 시도). */
+    private inline fun notReadyOnCancel(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            versionsFlow.value = null
+            stateFlow.value = ToolsState.NotReady
+            throw e
+        }
     }
 
     private fun fail(
