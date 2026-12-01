@@ -14,6 +14,7 @@ import java.nio.file.Files
 
 private const val SIGTERM = 15
 private const val TERM_GRACE_MS = 3_000L
+private const val POLL_MS = 100L
 private const val KILL_SETTLE_MS = 500L
 private const val NANOS_PER_MS = 1_000_000L
 private val CHILD_NAME = Regex("^(lib)?(python|ffmpeg|ffprobe|qjs)")
@@ -53,7 +54,7 @@ internal fun isReapTarget(
 
 /**
  * 취소 뒤 남은 자식 정리(F5 완료 기준·spike S5): 라이브러리 `destroyProcessById` 는 python 만 죽이고
- * 기기에 pstree 가 없어 ffmpeg·qjs 가 남는다. 앱 uid 의 `/proc` 를 스캔해 대상에 SIGTERM → 3초 → 남은 것 SIGKILL.
+ * 기기에 pstree 가 없어 ffmpeg·qjs 가 남는다. 앱 uid 의 `/proc` 를 스캔해 대상에 SIGTERM → 100ms 마다 재스캔(모두 끝나면 즉시 종료, 최대 3초) → 남은 것 SIGKILL.
  * 동시 실행은 1개(F5)라 uid 전체 스캔으로 충분하다(R4). 셸 없이 `/proc` 읽기와 [signal] 만 쓴다.
  */
 internal class ProcessReaper(
@@ -62,6 +63,7 @@ internal class ProcessReaper(
     private val myPid: Int = Process.myPid(),
     private val myUid: Int = Process.myUid(),
     private val signal: (pid: Int, sig: Int) -> Unit = Process::sendSignal,
+    private val sleep: suspend (ms: Long) -> Unit = { delay(it) },
 ) {
     /**
      * 대상을 정리하고 끝난 뒤에도 남은 프로세스 수를 반환한다. `/proc` 를 못 읽으면 IOException.
@@ -75,10 +77,15 @@ internal class ProcessReaper(
             var leftover = emptyList<Int>()
             if (targets.isNotEmpty()) {
                 targets.forEach { signalIfTarget(it, SIGTERM) }
-                delay(TERM_GRACE_MS)
                 forced = scan()
+                // 모두 끝났으면 곧바로, 아니면 POLL_MS 마다 재스캔하며 최대 TERM_GRACE_MS(폴링 횟수 기준) 기다린다
+                var polls = 0L
+                while (forced.isNotEmpty() && polls++ < TERM_GRACE_MS / POLL_MS) {
+                    sleep(POLL_MS)
+                    forced = scan()
+                }
                 forced.forEach { signalIfTarget(it, Process.SIGNAL_KILL) }
-                if (forced.isNotEmpty()) delay(KILL_SETTLE_MS)
+                if (forced.isNotEmpty()) sleep(KILL_SETTLE_MS)
                 leftover = if (forced.isEmpty()) emptyList() else scan()
             }
             logger.log(

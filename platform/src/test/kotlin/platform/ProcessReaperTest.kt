@@ -2,6 +2,7 @@ package io.github.gloriouslegacy.ytdownloader.platform
 
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
 import io.github.gloriouslegacy.ytdownloader.port.Logger
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -134,11 +135,51 @@ class ProcessReaperTest {
         assertEquals(listOf(203 to SIG), sent)
     }
 
+    /** sleep 은 기다리지 않고 기록만 한다. onSignal 로 신호 효과(종료)를 흉내 낸다. */
+    private fun timedReaper(
+        sent: MutableList<Pair<Int, Int>>,
+        sleeps: MutableList<Long>,
+        onSignal: (Int, Int) -> Unit = { _, _ -> },
+    ) = ProcessReaper(
+        logger,
+        tmp.root.path,
+        myPid = MAIN_PID,
+        myUid = APP_UID,
+        signal = { pid, sig ->
+            sent += pid to sig
+            onSignal(pid, sig)
+        },
+        sleep = { sleeps += it },
+    )
+
+    @Test
+    fun reap_endsWithoutWaitingWhenTargetsGoneAfterSigterm() {
+        val sent = mutableListOf<Pair<Int, Int>>()
+        val sleeps = mutableListOf<Long>()
+        proc("201", status("libffmpeg.so"))
+        val reaper = timedReaper(sent, sleeps) { pid, _ -> File(tmp.root, "$pid/status").delete() }
+        assertEquals(0, runBlocking { reaper.reap("t") })
+        assertEquals(listOf(201 to SIG), sent)
+        assertEquals(emptyList<Long>(), sleeps)
+    }
+
+    @Test
+    fun reap_sigkillsAfterGraceWhenTargetStays() {
+        val sent = mutableListOf<Pair<Int, Int>>()
+        val sleeps = mutableListOf<Long>()
+        proc("201", status("libffmpeg.so"))
+        val reaper = timedReaper(sent, sleeps)
+        assertEquals(1, runBlocking { reaper.reap("t") })
+        assertEquals(listOf(201 to SIG, 201 to SIGKILL), sent)
+        assertEquals(List(30) { 100L } + 500L, sleeps)
+    }
+
     private companion object {
         const val MAIN_PID = 100
         const val OTHER_PID = 300
         const val APP_UID = 10123
         const val OTHER_UID = 10999
         const val SIG = 15
+        const val SIGKILL = 9
     }
 }
