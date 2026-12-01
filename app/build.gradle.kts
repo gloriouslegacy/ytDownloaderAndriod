@@ -8,6 +8,12 @@ plugins {
 // F13: ABI 별 versionCode = 기본 versionCode × 10 + ABI 코드
 val abiCodes = mapOf("arm64-v8a" to 1, "x86_64" to 2)
 
+// F13: 서명 환경 변수 4개가 모두 있을 때만 release 서명(없으면 무서명 — 로컬 개발 빌드 유지). 값은 파일·로그에 남기지 않는다
+val releaseSigning =
+    listOf("RELEASE_KEYSTORE_PATH", "RELEASE_KEYSTORE_PASSWORD", "RELEASE_KEY_ALIAS", "RELEASE_KEY_PASSWORD")
+        .mapNotNull { providers.environmentVariable(it).orNull?.ifEmpty { null } }
+        .takeIf { it.size == 4 }
+
 android {
     namespace = "io.github.gloriouslegacy.ytdownloader"
     compileSdk =
@@ -26,7 +32,27 @@ android {
                 .get()
                 .toInt()
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        releaseSigning?.let { (path, storePass, alias, keyPass) ->
+            create("release") {
+                storeFile = file(path)
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // youtubedl-android 리플렉션·JNI 보호: 1.0.0 은 축소·난독화 없이
+            isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.findByName("release")
+        }
     }
 
     // ABI 제한은 split include 로만(AGP 는 ndk.abiFilters 와 splits.abi 동시 지정을 거부)
