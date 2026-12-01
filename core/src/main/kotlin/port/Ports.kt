@@ -42,7 +42,10 @@ interface YtDlpRunner {
         onLine: (String) -> Unit,
     ): Exit
 
-    /** 그 실행의 자식 프로세스까지 종료(SIGTERM → 3초 → SIGKILL). */
+    /**
+     * 그 실행의 자식 프로세스까지 종료(SIGTERM → 3초 → SIGKILL).
+     * run 전에 같은 runId 로 cancel 이 오면 그 run 은 시작 즉시 Exit.Cancelled.
+     */
     suspend fun cancel(runId: String)
 }
 
