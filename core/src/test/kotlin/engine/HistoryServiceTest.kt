@@ -11,6 +11,7 @@ import io.github.gloriouslegacy.ytdownloader.model.Location
 import io.github.gloriouslegacy.ytdownloader.port.IoError
 import io.github.gloriouslegacy.ytdownloader.port.IoResult
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
+import io.github.gloriouslegacy.ytdownloader.port.TextStore
 import io.github.gloriouslegacy.ytdownloader.rules.CorruptCause
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -39,6 +40,20 @@ class HistoryServiceTest {
             assertEquals(LogLevel.Warn, line.level)
             assertEquals("store", line.fields["op"])
             assertEquals(CorruptCause.InvalidJson, line.fields["cause"])
+        }
+
+    @Test
+    fun t8_2_readErrorKeepsFileAsBackupAndGivesEmptyHistory() =
+        runTest {
+            store.files[HistoryService.NAME] = "saved"
+            val failing =
+                object : TextStore by store {
+                    override suspend fun read(name: String): IoResult<String> = IoResult.Err(IoError.Io, name)
+                }
+            val svc = HistoryService(failing, media, FixedClock(), logger).apply { load() }
+            assertEquals(emptyList<HistoryEntry>(), svc.entries.value)
+            assertEquals("saved", store.files["history.json.bak"])
+            assertEquals(true, logger.entries.single().fields["backup"])
         }
 
     @Test

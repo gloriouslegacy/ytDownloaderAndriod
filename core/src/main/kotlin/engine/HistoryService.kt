@@ -29,14 +29,18 @@ class HistoryService(
     private val state = MutableStateFlow<List<HistoryEntry>>(emptyList())
     val entries: StateFlow<List<HistoryEntry>> = state.asStateFlow()
 
-    /** 시작 때 1회. 없음·읽기 실패 → 빈 기록, 손상 → 빈 기록 + `history.json.bak`. */
+    /** 시작 때 1회. 없음 → 빈 기록, 읽기 실패·손상 → 빈 기록 + `history.json.bak`(다음 저장이 기존 기록을 덮어쓰지 않게). */
     suspend fun load() =
         mutex.withLock {
             val started = clock.now()
             val read = store.read(NAME)
             if (read is IoResult.Err) {
-                val level = if (read.error == IoError.NotFound) LogLevel.Info else LogLevel.Warn
-                log(level, "history.load", started, false, "error" to read.error, "detail" to read.detail)
+                if (read.error == IoError.NotFound) {
+                    log(LogLevel.Info, "history.load", started, false, "error" to read.error, "detail" to read.detail)
+                } else {
+                    val backup = store.backup(NAME) is IoResult.Ok
+                    log(LogLevel.Warn, "history.load", started, false, "error" to read.error, "detail" to read.detail, "backup" to backup)
+                }
                 return@withLock
             }
             val parsed = HistoryRules.parse((read as IoResult.Ok).value)
