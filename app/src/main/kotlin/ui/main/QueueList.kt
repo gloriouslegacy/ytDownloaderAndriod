@@ -5,12 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -22,8 +21,8 @@ import io.github.gloriouslegacy.ytdownloader.rules.QueueInput
 private val RowGap = 8.dp
 
 /**
- * 큐 머리(요약·[전체 중지]|[재개]·[완료 항목 지우기])와 행 목록(F5). 목록은 LazyColumn 이라 높이가 정해진 자리에 둔다
- * (예: 스크롤 없는 Column 안 `Modifier.weight(1f)`).
+ * 큐 머리(요약·[전체 중지]|[재개]·[완료 항목 지우기])와 행 목록(F5). 메인 화면 LazyColumn 의 항목 하나로 들어가므로
+ * 목록은 스크롤 없는 Column 이다(prototype 처럼 화면 전체가 한 번에 스크롤).
  */
 @Composable
 fun QueueList(
@@ -35,12 +34,9 @@ fun QueueList(
 ) {
     Column(modifier) {
         QueueHeader(summary, stopped, onAction)
-        LazyColumn(
-            Modifier.fillMaxWidth().weight(1f).testTag("queue-list"),
-            verticalArrangement = Arrangement.spacedBy(RowGap),
-        ) {
-            // LazyColumn key 는 Bundle 에 넣을 수 있어야 해서 value class 대신 Long.
-            items(rows, key = { it.id.value }) { row -> QueueRow(row, onAction) }
+        // shortcut: 행을 지연 없이 모두 그린다, 큐가 수백 행을 넘겨 스크롤이 끊기면 MainScreen LazyColumn 의 행별 item 으로 옮긴다
+        Column(Modifier.fillMaxWidth().testTag("queue-list"), verticalArrangement = Arrangement.spacedBy(RowGap)) {
+            rows.forEach { row -> key(row.id.value) { QueueRow(row, onAction) } }
         }
     }
 }
