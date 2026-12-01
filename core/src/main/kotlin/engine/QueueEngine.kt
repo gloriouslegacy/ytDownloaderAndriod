@@ -24,16 +24,21 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
 
@@ -149,7 +154,18 @@ class QueueEngine(
         inbox.trySend(Msg.Input(input, null))
     }
 
-    override suspend fun start(): Boolean = QueueEffect.ToolGateGranted in ask(QueueInput.ToolGateStart)
+    /**
+     * 응답은 취소와 무관하게 받는다. 대기 중 취소됐는데 허용됐다면 호출자는 [end] 를 부르지 않으므로 여기서 게이트를 되돌리고 취소를 다시 던진다.
+     */
+    override suspend fun start(): Boolean {
+        val granted = QueueEffect.ToolGateGranted in withContext(NonCancellable) { ask(QueueInput.ToolGateStart) }
+        if (granted && !currentCoroutineContext().isActive) {
+            withContext(NonCancellable) { end() }
+            ports.logger.log(LogLevel.Warn, "toolgate.rollback", mapOf("reason" to "cancelled"))
+        }
+        currentCoroutineContext().ensureActive()
+        return granted
+    }
 
     override suspend fun end() {
         ask(QueueInput.ToolGateEnd)
