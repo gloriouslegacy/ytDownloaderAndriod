@@ -8,6 +8,7 @@ import io.github.gloriouslegacy.ytdownloader.model.ItemState
 import io.github.gloriouslegacy.ytdownloader.model.QueueItem
 import io.github.gloriouslegacy.ytdownloader.port.IoResult
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
+import io.github.gloriouslegacy.ytdownloader.port.Logger
 import io.github.gloriouslegacy.ytdownloader.port.Ports
 import io.github.gloriouslegacy.ytdownloader.port.ToolPaths
 import io.github.gloriouslegacy.ytdownloader.rules.FailStage
@@ -24,7 +25,10 @@ import io.github.gloriouslegacy.ytdownloader.rules.ShareText
 import io.github.gloriouslegacy.ytdownloader.rules.UrlIntake
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -41,6 +45,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
@@ -95,16 +100,18 @@ class QueueEngine(
     io: CoroutineDispatcher = Dispatchers.IO,
 ) : ToolGate {
     private sealed interface Msg {
+        val reply: CompletableDeferred<*>?
+
         class Input(
             val input: QueueInput,
-            val reply: CompletableDeferred<List<QueueEffect>>?,
+            override val reply: CompletableDeferred<List<QueueEffect>>?,
         ) : Msg
 
         class Intake(
             val text: String,
             val options: ItemOptions,
             val origin: Origin,
-            val reply: CompletableDeferred<EnqueueOutcome>,
+            override val reply: CompletableDeferred<EnqueueOutcome>,
         ) : Msg
     }
 
@@ -140,8 +147,9 @@ class QueueEngine(
     /** 남은 작업 폴더를 지우고(F5·T10.5) 액터·작업자·로그 수집을 시작한다. 한 번만 부른다. */
     suspend fun begin() {
         worker.deleteAll()
-        scope.launch { for (msg in inbox) handle(msg) }
-        scope.launch { for (effect in effects) worker.execute(effect) }
+        // 처리 실패한 명령의 호출자가 응답을 영원히 기다리지 않게 예외로 끝낸다.
+        scope.launch { for (msg in inbox) isolated(ports.logger, msg, { msg.reply?.completeExceptionally(it) }) { handle(msg) } }
+        scope.launch { for (effect in effects) isolated(ports.logger, effect, { worker.failStart(effect) }) { worker.execute(effect) } }
         scope.launch {
             for (first in logLines) {
                 delay(LOG_BATCH_MS)
@@ -237,10 +245,34 @@ class QueueEngine(
         }
     }
 
-    private companion object {
-        const val LOG_BATCH_MS = 100L
-        const val EVENT_BUFFER = 64
+    companion object {
+        /** 항목 실행 코루틴의 [CoroutineName]. Engine 크래시 처리기는 이 이름일 때만 진행 항목을 실패로 돌린다. */
+        const val ITEM_RUN_NAME = "queue.itemRun"
+
+        /** 예상 밖 예외로 끝난 항목의 사유(내부 정보는 로그에만). */
+        internal const val CRASH_REASON = "internal error"
+        private const val LOG_BATCH_MS = 100L
+        private const val EVENT_BUFFER = 64
     }
+}
+
+/**
+ * 메시지·효과 하나를 자식 코루틴에서 끝까지 처리한다. 예상 밖 예외(버그)는 ERROR 로그 + [onCrash] 정리 뒤 다음으로 넘어간다 — 루프가 죽어
+ * 큐가 영구히 멈추지 않게. supervisorScope 는 자식 실패만 격리하고 취소는 그대로 전파한다.
+ */
+private suspend fun isolated(
+    logger: Logger,
+    target: Any,
+    onCrash: (Throwable) -> Unit,
+    block: suspend () -> Unit,
+) {
+    val handler =
+        CoroutineExceptionHandler { _, e ->
+            val fields = mapOf("target" to target::class.simpleName, "error" to e::class.simpleName, "detail" to e.message)
+            logger.log(LogLevel.Error, "queue.crash", fields + ("stack" to e.stackTraceToString()))
+            onCrash(e)
+        }
+    supervisorScope { launch(handler, start = CoroutineStart.UNDISPATCHED) { block() } }
 }
 
 /**
@@ -283,10 +315,18 @@ private class EffectWorker(
         }
     }
 
+    /** [execute] 가 죽었을 때 정리할 수 있는 건 시작 못 한 실행뿐이다(진행으로 표시된 항목을 실패로). 나머지 효과의 항목은 이미 끝난 상태다. */
+    fun failStart(effect: QueueEffect) {
+        val item = (effect as? QueueEffect.StartRun)?.item ?: return
+        val failed = RunResult.Failed(FailureReason.Raw(QueueEngine.CRASH_REASON), FailStage.Download)
+        post(QueueInput.RunFinished(item.id, item.attempt, failed))
+    }
+
     /** 끝나면 RunFinished 를 액터에 보낸다. 취소된 Job 은 CancellationException 으로 끝나 보내지 않는다. */
     private fun startRun(item: QueueItem) {
         val job = newJob(item)
-        val coroutine = runScope.launch { post(QueueInput.RunFinished(item.id, item.attempt, job.run(item))) }
+        val coroutine =
+            runScope.launch(CoroutineName(QueueEngine.ITEM_RUN_NAME)) { post(QueueInput.RunFinished(item.id, item.attempt, job.run(item))) }
         active = Active(item.id, job, coroutine)
     }
 
