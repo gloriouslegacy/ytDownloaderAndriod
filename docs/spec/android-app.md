@@ -197,6 +197,7 @@
 인터페이스: `.github/workflows/release.yml` · `app/build.gradle.kts`(ABI split·versionCode = 기본×10 + ABI 코드(1=arm64, 2=x86_64)·서명)
 산출물: 레포
 배치: .github/workflows/release.yml·app/build.gradle.kts·README.md · ~200
+[변경 2026-12-01 · 원인: 사용자 요청 · spec-reviewer 예측: 없음] README.md 는 빈 파일로 둔다(설치 안내는 릴리스 노트에만, 사용자 답)
 테스트: T13.1 워크플로 성공 / 수동 점검 목록: 포맷 7종 실제 다운로드(QuickJS 경유), 공유 진입, 앱 닫은 뒤 완료, 알림, 공용 폴더 노출, 업데이트 설치
 
 ## 변경 위험 (spec-reviewer 2026-12-01)
