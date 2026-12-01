@@ -1,6 +1,6 @@
 # 로드맵 (2026-12-01)
 
-진행(2026-12-01 16:49): 단계 0 완료 · 단계 1 완료(S1~S10·P0, 결과는 spike-runtime.md·download-pipeline.md) · 단계 2 완료 · 단계 3 core·platform 구현 완료, P6 전 과정 스모크 확인 중, F12 Engine 연결·QueueEngine 분할 남음 · 단계 4·5 미착수
+진행(2026-12-01 20:00): 단계 0~3 완료(잔여 6건 0004 대로 처리) · 단계 4 완료 — app 화면·서비스 구현·리뷰, 전체 테스트·ktlint·detekt·lint·assembleDebug 통과, 에뮬레이터 E1~E8 통과(일부 항목은 화면 텍스트로 확인) · 단계 5 진행 중: F13 워크플로·서명 secrets 준비 완료, 에뮬레이터 수동 점검 중, 태그는 사용자 확인 뒤
 
 근거: docs/spec/android-app.md(F1~F13) · docs/design/baseline.md(0001) · docs/design/spike-runtime.md(0002). 단계 완료 기준은 묶인 F 의 완료 기준이다. 발주 1건 = 완료 기준 1개, 수정 파일 5개 이하.
 

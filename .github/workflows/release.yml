@@ -70,6 +70,12 @@ jobs:
           for apk in dist/*.apk; do
             "$APKSIGNER" verify --print-certs "$apk"
           done
+          # 초보자용 설치 매뉴얼(파일명 자리표시 __VERSION__ 을 실제 버전으로)
+          sed "s/__VERSION__/${VERSION}/g" docs/guide/install.html > "dist/ytDownloader_${VERSION}_install-guide.html"
+          if grep -q "__VERSION__" "dist/ytDownloader_${VERSION}_install-guide.html"; then
+            echo "::error::install guide still has __VERSION__"
+            exit 1
+          fi
 
       - name: Create GitHub Release
         if: github.ref_type == 'tag'
@@ -86,16 +92,18 @@ jobs:
           2. 처음 설치할 때 "출처를 알 수 없는 앱 설치"를 브라우저(또는 파일 앱)에 허용해 주세요.
           3. 업데이트는 이전에 설치한 것과 같은 ABI 의 APK 를 그 위에 설치하면 돼요. 데이터는 유지돼요.
 
-          Android 10 이상이 필요해요.
+          Android 10 이상이 필요해요. 처음이라 어렵다면 단계별 설치 매뉴얼 \`ytDownloader_${VERSION}_install-guide.html\` 을 내려받아 열어 보세요.
           EOF
-          gh release create "$GITHUB_REF_NAME" dist/*.apk --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" dist/*.apk dist/*.html --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
 
       - name: Upload artifacts
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: ytDownloader_${{ env.VERSION }}
-          path: dist/*.apk
+          path: |
+            dist/*.apk
+            dist/*.html
           if-no-files-found: error
 
       - name: Remove keystore

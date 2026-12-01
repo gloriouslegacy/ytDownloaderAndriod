@@ -7,7 +7,7 @@ YouTube 등 yt-dlp 가 지원하는 사이트의 영상·오디오를 휴대폰�
 
 ## 설치
 
-Google Play 에는 없고, [Releases](https://github.com/gloriouslegacy/ytDownloaderAndriod/releases) 에서 APK 를 직접 받아 설치해요.
+Google Play 에는 없고, [Releases](https://github.com/gloriouslegacy/ytDownloaderAndriod/releases) 에서 APK 를 직접 받아 설치해요. 처음이라면 Releases 에 함께 올라가는 `ytDownloader_<버전>_install-guide.html`(단계별 설치 매뉴얼, 원본 `docs/guide/install.html`)을 내려받아 열어 보세요.
 
 ### 1. 기기에 맞는 APK 고르기
 

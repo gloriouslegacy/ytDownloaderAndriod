@@ -200,6 +200,7 @@
 [변경 2026-12-01 · 원인: 사용자 요청 · spec-reviewer 예측: 없음] README.md 는 빈 파일로 둔다(설치 안내는 릴리스 노트에만, 사용자 답)
 [변경 2026-12-01 · 원인: 사용자 요청 · spec-reviewer 예측: 없음] 위 변경 철회 — README 에 설치 안내 복원 + MIT 라이선스 절, 루트 `LICENSE`(MIT) 추가(사용자 답)
 [변경 2026-12-01 · 원인: 의존 라이선스(youtubedl-android GPL-3.0) · spec-reviewer 예측: 없음] 라이선스 MIT → GPL-3.0(저장소·APK 전체, 사용자 답)
+[변경 2026-12-01 · 원인: 사용자 요청 · spec-reviewer 예측: 없음] 출력에 초보자용 설치 매뉴얼 `ytDownloader_<VERSION>_install-guide.html` 추가(원본 `docs/guide/install.html`, `__VERSION__` 을 워크플로가 치환, Release·수동 실행 아티팩트 모두 첨부, 사용자 답)
 테스트: T13.1 워크플로 성공 / 수동 점검 목록: 포맷 7종 실제 다운로드(QuickJS 경유), 공유 진입, 앱 닫은 뒤 완료, 알림, 공용 폴더 노출, 업데이트 설치
 
 ## 변경 위험 (spec-reviewer 2026-12-01)
