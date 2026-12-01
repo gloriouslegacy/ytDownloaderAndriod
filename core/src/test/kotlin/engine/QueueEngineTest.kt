@@ -17,18 +17,23 @@ import io.github.gloriouslegacy.ytdownloader.model.ItemId
 import io.github.gloriouslegacy.ytdownloader.model.ItemOptions
 import io.github.gloriouslegacy.ytdownloader.model.ItemState
 import io.github.gloriouslegacy.ytdownloader.model.Location
+import io.github.gloriouslegacy.ytdownloader.model.NotificationSpec
+import io.github.gloriouslegacy.ytdownloader.model.Settings
 import io.github.gloriouslegacy.ytdownloader.model.Subs
 import io.github.gloriouslegacy.ytdownloader.port.Exit
 import io.github.gloriouslegacy.ytdownloader.port.Ports
 import io.github.gloriouslegacy.ytdownloader.port.ToolPaths
 import io.github.gloriouslegacy.ytdownloader.port.YtDlpRunner
+import io.github.gloriouslegacy.ytdownloader.rules.FailStage
 import io.github.gloriouslegacy.ytdownloader.rules.IntakeWarning
 import io.github.gloriouslegacy.ytdownloader.rules.Origin
 import io.github.gloriouslegacy.ytdownloader.rules.QueueInput
+import io.github.gloriouslegacy.ytdownloader.rules.RunResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -117,7 +122,8 @@ class QueueEngineTest {
             assertEquals(listOf("workdir.deleteAll", "runner.run item-1-1-p1", "workdir.delete 1"), journal)
             val entry = history.entries.value.single()
             assertEquals("A", entry.title)
-            assertEquals(listOf<QueueEvent>(QueueEvent.Drained(1, 0)), events)
+            val finished = QueueEvent.ItemFinished(item, RunResult.Done(false, (item.state as ItemState.Done).location))
+            assertEquals(listOf(finished, QueueEvent.Drained(1, 0)), events)
         }
 
     @Test
@@ -133,7 +139,10 @@ class QueueEngineTest {
             assertFalse(failed.keepPartial)
             assertTrue(engine.item(3).state is ItemState.Done)
             assertEquals(listOf("item-1-1-p1", "item-2-1-p1", "item-3-1-p1"), runner.calls.map { it.runId })
-            assertEquals(listOf<QueueEvent>(QueueEvent.Drained(2, 1)), events)
+            // 완료·실패 이벤트가 모두 큐 종료보다 먼저 온다.
+            val finished = events.dropLast(1).map { (it as QueueEvent.ItemFinished).item }
+            assertEquals(listOf(engine.item(1), engine.item(2), engine.item(3)), finished)
+            assertEquals(QueueEvent.Drained(2, 1), events.last())
         }
 
     @Test
@@ -223,6 +232,53 @@ class QueueEngineTest {
             val entry = history.entries.value.single()
             assertEquals(FailureReason.SystemLimit, entry.failure)
             assertEquals(1, runner.calls.size)
+            val failed = RunResult.Failed(FailureReason.SystemLimit, FailStage.Download)
+            assertEquals(listOf<QueueEvent>(QueueEvent.ItemFinished(engine.item(1), failed)), events)
+        }
+
+    /** 알림 구동을 엔진 스코프(같은 테스트 디스패처)에 붙이고 낸 알림을 모은다. */
+    private fun TestScope.notifySpecs(engine: QueueEngine): List<NotificationSpec> {
+        val specs = mutableListOf<NotificationSpec>()
+        val clock = VirtualClock(testScheduler)
+        val driver = NotifyDriver(engine.queue, engine.events, MutableStateFlow(Settings()), clock, RecordingLogger(), engineScope!!)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { driver.specs.toList(specs) }
+        driver.begin()
+        runCurrent()
+        return specs
+    }
+
+    @Test
+    fun t10_1_doneThenClearDoneInSameTickStillNotifiesDone() =
+        runTest {
+            runner.enqueue(hold)
+            val engine = started()
+            val specs = notifySpecs(engine)
+            engine.add(urls(1))
+            advanceUntilIdle()
+            val location = Location("Movies/ytDownloader/a.mp4", null)
+            engine.post(QueueInput.RunFinished(ItemId(1), 1, RunResult.Done(false, location)))
+            engine.post(QueueInput.ClearDone)
+            advanceUntilIdle()
+            assertEquals(emptyList<Any>(), engine.queue.value.items)
+            val expected = listOf(NotificationSpec.Done("https://youtu.be/u1", location), NotificationSpec.Drained(1, 0))
+            assertEquals(expected, specs.filterNot { it is NotificationSpec.Progress })
+        }
+
+    @Test
+    fun t10_1_failedThenRetryInSameTickStillNotifiesFailed() =
+        runTest {
+            runner.enqueue(hold, hold)
+            val engine = started()
+            val specs = notifySpecs(engine)
+            engine.add(urls(1))
+            advanceUntilIdle()
+            engine.post(QueueInput.RunFinished(ItemId(1), 1, RunResult.Failed(FailureReason.LoginRequired, FailStage.Download)))
+            engine.post(QueueInput.Retry(ItemId(1)))
+            advanceUntilIdle()
+            assertEquals(2, engine.item(1).attempt)
+            // 실패 전이 직후 대기·진행이 0개였으므로 큐 종료도 그 뒤에 나간다.
+            val expected = listOf(NotificationSpec.Failed("https://youtu.be/u1"), NotificationSpec.Drained(0, 1))
+            assertEquals(expected, specs.filterNot { it is NotificationSpec.Progress })
         }
 
     @Test

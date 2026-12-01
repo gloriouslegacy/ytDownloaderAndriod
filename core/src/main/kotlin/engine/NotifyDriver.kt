@@ -1,6 +1,5 @@
 package io.github.gloriouslegacy.ytdownloader.engine
 
-import io.github.gloriouslegacy.ytdownloader.model.ItemId
 import io.github.gloriouslegacy.ytdownloader.model.ItemState
 import io.github.gloriouslegacy.ytdownloader.model.NotificationSpec
 import io.github.gloriouslegacy.ytdownloader.model.Settings
@@ -10,6 +9,7 @@ import io.github.gloriouslegacy.ytdownloader.port.Logger
 import io.github.gloriouslegacy.ytdownloader.rules.NotificationRules
 import io.github.gloriouslegacy.ytdownloader.rules.NotifyEvent
 import io.github.gloriouslegacy.ytdownloader.rules.NotifyState
+import io.github.gloriouslegacy.ytdownloader.rules.RunResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -26,7 +25,8 @@ import kotlinx.coroutines.launch
 
 /**
  * 알림 구동(ADR 0003 D5, F7·F10). 큐 상태·이벤트를 구독해 [NotificationRules] 로 보낼 [NotificationSpec] 을 정하고 [specs] 로 낸다(문구는 :app Notifier).
- * - 항목이 Done/Failed 로 바뀌면 ItemDone/ItemFailed, [QueueEvent.Drained] 면 그 시점 큐를 먼저 반영한 뒤 Drained(완료·실패 → 큐 종료 순).
+ * - [QueueEvent.ItemFinished] 면 ItemDone/ItemFailed, [QueueEvent.Drained] 면 Drained. 같은 이벤트 흐름이라 완료·실패 → 큐 종료 순이 유지된다
+ *   (큐 상태 구독은 같은 틱의 ClearDone·Retry 로 완료 전이를 놓칠 수 있어 쓰지 않는다).
  * - 진행 중 항목이 있으면 큐가 바뀔 때마다 ProgressTick. 항목 id·단계·n·제목이 바뀌면 force, 1초 제한으로 버린 마지막 값은 남은 간격 뒤 한 번 더(trailing).
  * 상태는 수집 코루틴 하나만 읽고 쓴다(trailing 도 신호로 같은 코루틴에 넣는다).
  */
@@ -38,14 +38,13 @@ class NotifyDriver(
     private val logger: Logger,
     private val scope: CoroutineScope,
 ) {
-    private enum class Signal { Queue, Drained, Trailing }
+    private enum class Signal { Queue, Trailing }
 
     private val specFlow = MutableSharedFlow<NotificationSpec>(extraBufferCapacity = SPEC_BUFFER)
     private val trailing = Channel<Unit>(Channel.CONFLATED)
 
     private var rules = NotifyState()
     private var last: QueueView? = null
-    private var seen: Map<ItemId, ItemState> = emptyMap()
     private var progressKey: List<Any?>? = null
     private var pending: NotifyEvent.ProgressTick? = null
     private var timer: Job? = null
@@ -57,36 +56,32 @@ class NotifyDriver(
         scope.launch {
             merge(
                 queue.map { Signal.Queue },
-                events.filterIsInstance<QueueEvent.Drained>().map { Signal.Drained },
+                events,
                 trailing.receiveAsFlow().map { Signal.Trailing },
             ).collect { signal ->
                 when (signal) {
                     Signal.Queue -> sync()
-                    Signal.Drained -> {
-                        sync()
-                        handle(NotifyEvent.Drained)
-                    }
                     Signal.Trailing -> pending?.let { tick(it.copy(now = nowMs())) }
+                    is QueueEvent.ItemFinished -> finished(signal)
+                    is QueueEvent.Drained -> handle(NotifyEvent.Drained)
                 }
             }
         }
     }
 
-    /** 늘 최신 [queue] 값을 읽는다 — merge 버퍼에 남은 옛 스냅샷이 전이를 거꾸로 돌리지 않게. */
+    private fun finished(event: QueueEvent.ItemFinished) {
+        val title = event.item.title ?: event.item.url
+        when (val r = event.result) {
+            is RunResult.Done -> handle(NotifyEvent.ItemDone(title, r.location))
+            is RunResult.Failed -> handle(NotifyEvent.ItemFailed(title))
+        }
+    }
+
+    /** 늘 최신 [queue] 값을 읽는다 — merge 버퍼에 남은 옛 스냅샷이 진행 알림을 거꾸로 돌리지 않게. */
     private fun sync() {
         val view = queue.value
         if (view == last) return
         last = view
-        val prev = seen
-        seen = view.items.associate { it.id to it.state }
-        for (item in view.items) {
-            val old = prev[item.id]
-            when (val state = item.state) {
-                is ItemState.Done -> if (old !is ItemState.Done) handle(NotifyEvent.ItemDone(item.title ?: item.url, state.location))
-                is ItemState.Failed -> if (old !is ItemState.Failed) handle(NotifyEvent.ItemFailed(item.title ?: item.url))
-                else -> Unit
-            }
-        }
         val item = view.items.firstOrNull { it.state is ItemState.Running }
         val running = item?.state as? ItemState.Running
         if (item == null || running == null) {

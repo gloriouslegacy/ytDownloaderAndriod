@@ -14,6 +14,8 @@ import io.github.gloriouslegacy.ytdownloader.model.QueueItem
 import io.github.gloriouslegacy.ytdownloader.model.Settings
 import io.github.gloriouslegacy.ytdownloader.model.Stage
 import io.github.gloriouslegacy.ytdownloader.model.Subs
+import io.github.gloriouslegacy.ytdownloader.rules.FailStage
+import io.github.gloriouslegacy.ytdownloader.rules.RunResult
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
@@ -130,15 +132,25 @@ class NotifyDriverTest {
             assertEquals(listOf(progress("t1", 10.0)), specs)
         }
 
+    private fun done(id: Long) = QueueEvent.ItemFinished(item(id, ItemState.Done(false, location)), RunResult.Done(false, location))
+
+    private fun failed(
+        id: Long,
+        title: String? = "t$id",
+    ) = QueueEvent.ItemFinished(
+        item(id, ItemState.Failed(FailureReason.LoginRequired, false), title),
+        RunResult.Failed(FailureReason.LoginRequired, FailStage.Download),
+    )
+
     @Test
     fun `T10_1 완료·실패 뒤 큐 종료 순으로 보낸다`() =
         runTest {
             started()
             show(item(1, running(10.0)), item(2, ItemState.Waiting, title = null))
-            show(item(1, ItemState.Done(alreadyExists = false, location)), item(2, running(null), title = null))
-            // 큐 상태 반영 전에 Drained 가 와도 그 시점 큐를 먼저 반영한다.
-            val failed = item(2, ItemState.Failed(FailureReason.LoginRequired, false), title = null)
-            queue.value = QueueView(listOf(item(1, ItemState.Done(false, location)), failed), stopped = false, toolGate = false)
+            // 큐 상태에 완료·실패가 보이지 않아도(같은 틱 ClearDone·Retry) 이벤트로 보낸다.
+            show()
+            events.emit(done(1))
+            events.emit(failed(2, title = null))
             events.emit(QueueEvent.Drained(done = 1, failed = 1))
             runCurrent()
 
@@ -146,7 +158,6 @@ class NotifyDriverTest {
                 listOf(
                     progress("t1", 10.0, 1),
                     NotificationSpec.Done("t1", location),
-                    progress("https://y/2", null),
                     NotificationSpec.Failed("https://y/2"),
                     NotificationSpec.Drained(done = 1, failed = 1),
                 )
@@ -159,6 +170,7 @@ class NotifyDriverTest {
             started()
             show(item(1, running(10.0)))
             show(item(1, ItemState.Done(false, location)))
+            events.emit(done(1))
             events.emit(QueueEvent.Drained(1, 0))
             runCurrent()
             show(item(1, ItemState.Done(false, location)), item(2, ItemState.Skipped))
@@ -174,8 +186,10 @@ class NotifyDriverTest {
             settings.value = Settings(notify = false)
             started()
             show(item(1, running(10.0)), item(2, ItemState.Waiting))
+            events.emit(done(1))
             show(item(1, ItemState.Done(false, location)), item(2, running(null)))
-            show(item(1, ItemState.Done(false, location)), item(2, ItemState.Failed(FailureReason.NoSpace, false)))
+            events.emit(failed(2))
+            show(item(1, ItemState.Done(false, location)), item(2, ItemState.Failed(FailureReason.LoginRequired, false)))
             events.emit(QueueEvent.Drained(1, 1))
             runCurrent()
 
