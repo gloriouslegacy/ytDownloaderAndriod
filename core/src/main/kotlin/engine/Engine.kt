@@ -101,9 +101,13 @@ class Engine(
     val serviceNeeded: StateFlow<Boolean> =
         queue.map(::needsService).stateIn(engineScope, SharingStarted.Eagerly, needsService(queue.value))
 
+    /** F12 앱 새 버전 확인(app-plan D2): 배너는 `latest`, 설정 [업데이트 확인]은 `check(manual = true)`. 시작 때 1회는 [start] 가 띄운다. */
+    val appUpdate: AppUpdateCheck = AppUpdateCheck(ports.http, ports.clock, ports.logger, appVersion)
+
     /**
      * 앱 시작 때 1회(0003 D6). 설정·기록 읽기 → 알림 구독(큐 이벤트보다 먼저) → 남은 작업 폴더 삭제·큐 시작(T10.5) → 도구 준비(F1)
-     * → 준비되면 yt-dlp 자동 확인(F2, 첫 실행은 마지막 확인 시각이 없어 바로 확인). 엔진 스코프에서 돌아 호출자를 막지 않는다.
+     * → 준비되면 yt-dlp 자동 확인(F2, 첫 실행은 마지막 확인 시각이 없어 바로 확인). 앱 새 버전 확인(F12)은 읽기 뒤 병렬로 1회.
+     * 엔진 스코프에서 돌아 호출자를 막지 않는다.
      * 다시 불러도 한 번만 돌고 같은 Job 을 돌려준다.
      */
     fun start(): Job = startJob
@@ -120,12 +124,13 @@ class Engine(
             } finally {
                 loaded.complete(Unit)
             }
+            // F12: 도구 준비·yt-dlp 확인과 무관하게 형제 코루틴으로 1회 — 실패는 AppUpdateCheck 가 로그만 남기고 시작 흐름을 막지 않는다.
+            engineScope.launch { appUpdate.check(manual = false) }
             notifyDriver.begin()
             queueEngine.begin()
             toolsService.prepare()
             val ms = Duration.between(started, ports.clock.now()).toMillis()
             ports.logger.log(LogLevel.Info, "engine.start", mapOf("tools" to tools.value::class.simpleName, "ms" to ms))
-            // F12 AppUpdateCheck(별도 발주)는 여기서 autoCheck 와 병렬로 띄운다 — 실패해도 시작 흐름을 막지 않는다.
             if (tools.value == ToolsState.Ready) updater.autoCheck(queueEngine)
         }
     }

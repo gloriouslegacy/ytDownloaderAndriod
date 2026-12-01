@@ -18,6 +18,8 @@ import io.github.gloriouslegacy.ytdownloader.model.NotificationSpec
 import io.github.gloriouslegacy.ytdownloader.model.Settings
 import io.github.gloriouslegacy.ytdownloader.model.ToolId
 import io.github.gloriouslegacy.ytdownloader.model.ToolsState
+import io.github.gloriouslegacy.ytdownloader.port.Http
+import io.github.gloriouslegacy.ytdownloader.port.IoError
 import io.github.gloriouslegacy.ytdownloader.port.IoResult
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
 import io.github.gloriouslegacy.ytdownloader.port.Logger
@@ -29,6 +31,7 @@ import io.github.gloriouslegacy.ytdownloader.rules.Origin
 import io.github.gloriouslegacy.ytdownloader.rules.QueueInput
 import io.github.gloriouslegacy.ytdownloader.rules.SettingsRules
 import io.github.gloriouslegacy.ytdownloader.rules.ToolSources
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -72,8 +75,9 @@ class EngineTest {
         textStore: TextStore = store,
         log: Logger = logger,
         sameIo: Boolean = false,
+        httpPort: Http = http,
     ): Engine {
-        val ports = Ports(runner, fakeTools, http, textStore, workDir, FakeMediaSaver(), VirtualClock(testScheduler, NOW), log)
+        val ports = Ports(runner, fakeTools, httpPort, textStore, workDir, FakeMediaSaver(), VirtualClock(testScheduler, NOW), log)
         // 엔진 코루틴은 테스트 스케줄러 위 별도 스코프(끝에 취소). io 는 항목 실행 문맥을 가리려고 같은 스케줄러의 다른 디스패처.
         val dispatcher = StandardTestDispatcher(testScheduler)
         val scope = CoroutineScope(dispatcher + Job()).also { engineScope = it }
@@ -146,7 +150,7 @@ class EngineTest {
             val engine = engine()
             engine.start()
             advanceUntilIdle()
-            assertEquals(ToolSources.YTDLP_LATEST_RELEASE, http.requests.first())
+            assertEquals(ToolSources.YTDLP_LATEST_RELEASE, http.requests.first { it != ToolSources.APP_LATEST_RELEASE })
             assertEquals(listOf("/files/yt-dlp.staged"), fakeTools.installed)
             assertEquals(
                 LATEST,
@@ -180,8 +184,42 @@ class EngineTest {
             val engine = engine()
             engine.start()
             advanceUntilIdle()
-            assertTrue(http.requests.isEmpty())
+            // 앱 확인(F12)만 나가고 yt-dlp 요청은 없다.
+            assertEquals(listOf(ToolSources.APP_LATEST_RELEASE), http.requests)
             assertEquals(recent, lastCheck(engine))
+        }
+
+    @Test
+    fun startChecksAppOnceWithoutBlockingTools() =
+        runTest {
+            // 앱 확인 응답이 오기 전에도 도구 준비·yt-dlp 자동 확인이 끝나고, 응답이 실패면 결과는 비어 있다.
+            val appResponse = CompletableDeferred<IoResult<String>>()
+            val slow =
+                object : Http by http {
+                    override suspend fun getJson(url: String): IoResult<String> {
+                        if (url != ToolSources.APP_LATEST_RELEASE) return http.getJson(url)
+                        http.requests += url
+                        return appResponse.await()
+                    }
+                }
+            val offline = engine(httpPort = slow)
+            offline.start()
+            offline.start()
+            advanceUntilIdle()
+            assertEquals(ToolsState.Ready, offline.tools.value)
+            assertTrue("ytdlp.update" in logger.events())
+            appResponse.complete(IoResult.Err(IoError.Network, "offline"))
+            advanceUntilIdle()
+            assertNull(offline.appUpdate.latest.value)
+            assertEquals(1, http.requests.count { it == ToolSources.APP_LATEST_RELEASE })
+            // 성공하면 결과가 engine.appUpdate.latest 에 반영된다(start 1회당 확인 1회).
+            engineScope?.cancel()
+            http.json[ToolSources.APP_LATEST_RELEASE] = IoResult.Ok("""{"tag_name":"v1.1.0"}""")
+            val online = engine()
+            online.start()
+            advanceUntilIdle()
+            assertEquals(AppUpdateResult.NewVersion("v1.1.0", ToolSources.APP_RELEASES_PAGE), online.appUpdate.latest.value)
+            assertEquals(2, http.requests.count { it == ToolSources.APP_LATEST_RELEASE })
         }
 
     @Test
