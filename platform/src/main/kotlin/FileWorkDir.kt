@@ -12,6 +12,8 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.UncheckedIOException
 import java.nio.file.Files
+import java.nio.file.InvalidPathException
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -46,7 +48,7 @@ internal class FileWorkDir(
     override suspend fun outputs(id: ItemId): IoResult<List<String>> =
         runIo(logger, fields(id, "outputs")) {
             Files.newDirectoryStream(dirOf(id)).use { ds ->
-                ds.filter { Files.isRegularFile(it) }.map { it.toAbsolutePath().toString() }.sorted()
+                ds.filter { Files.isRegularFile(it, NOFOLLOW_LINKS) }.map { it.toAbsolutePath().toString() }.sorted()
             }
         }
 
@@ -59,11 +61,11 @@ internal class FileWorkDir(
 
     /** dir 를 하위까지 지우고 지운 파일 바이트 합을 돌려준다. 없으면 0. 심볼릭 링크는 따라가지 않고 링크만 지운다. */
     private fun deleteTree(dir: Path): Long {
-        if (Files.notExists(dir)) return 0
+        if (Files.notExists(dir, NOFOLLOW_LINKS)) return 0
         var bytes = 0L
         Files.walk(dir).use { s ->
             s.sorted(Comparator.reverseOrder()).forEach {
-                if (Files.isRegularFile(it)) bytes += Files.size(it)
+                if (Files.isRegularFile(it, NOFOLLOW_LINKS)) bytes += Files.size(it)
                 Files.deleteIfExists(it)
             }
         }
@@ -78,7 +80,7 @@ private fun IoResult<Long>.toUnit(): IoResult<Unit> =
     }
 
 /**
- * 블로킹 파일 작업을 IO 디스패처에서 돌리고 IOException 을 IoResult.Err 로 번역한다(포트 계약: 예외를 밖으로 던지지 않음).
+ * 블로킹 파일 작업을 IO 디스패처에서 돌리고 IOException·InvalidPathException·SecurityException 을 IoResult.Err 로 번역한다(포트 계약: 예외를 밖으로 던지지 않음).
  * 성공은 DEBUG, 실패는 WARN 로 한 줄 `io <fields> ok= dur_ms=` 를 남긴다.
  */
 internal suspend fun <T> runIo(
@@ -96,6 +98,10 @@ internal suspend fun <T> runIo(
                 e.toErr()
             } catch (e: UncheckedIOException) {
                 (e.cause ?: IOException(e)).toErr()
+            } catch (e: InvalidPathException) {
+                e.toErr()
+            } catch (e: SecurityException) {
+                e.toErr()
             }
         val ms = (System.nanoTime() - start) / NANOS_PER_MS
         when (result) {
@@ -110,7 +116,7 @@ internal suspend fun <T> runIo(
         result
     }
 
-private fun IOException.toErr(): IoResult.Err {
+private fun Exception.toErr(): IoResult.Err {
     val error =
         when {
             this is NoSuchFileException -> IoError.NotFound

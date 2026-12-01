@@ -4,6 +4,7 @@ import io.github.gloriouslegacy.ytdownloader.port.IoResult
 import io.github.gloriouslegacy.ytdownloader.port.Logger
 import io.github.gloriouslegacy.ytdownloader.port.TextStore
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
@@ -22,20 +23,22 @@ internal class FileTextStore(
     private val dir: Path = Paths.get(dir)
 
     override suspend fun read(name: String): IoResult<String> =
-        runIo(logger, fields(name, "read")) { String(Files.readAllBytes(dir.resolve(name)), Charsets.UTF_8) }
+        runIo(logger, fields(name, "read")) { String(Files.readAllBytes(pathOf(name)), Charsets.UTF_8) }
 
     override suspend fun write(
         name: String,
         text: String,
     ): IoResult<Unit> =
         runIo(logger, fields(name, "write")) {
+            val target = pathOf(name)
             val tmp = Files.createTempFile(dir, "$name.", ".tmp")
             try {
                 FileOutputStream(tmp.toFile()).use { out ->
                     out.write(text.toByteArray(Charsets.UTF_8))
                     out.fd.sync()
                 }
-                Files.move(tmp, dir.resolve(name), ATOMIC_MOVE)
+                // rename 뒤 부모 폴더 fsync 는 하지 않는다(설정·기록 수준에서 허용: 전원 차단 시 직전 내용으로 돌아갈 수 있음).
+                Files.move(tmp, target, ATOMIC_MOVE)
             } finally {
                 Files.deleteIfExists(tmp)
             }
@@ -44,10 +47,22 @@ internal class FileTextStore(
     /** name → `<name>.bak`(기존 .bak 은 덮어씀). name 이 없으면 Err(NotFound). */
     override suspend fun backup(name: String): IoResult<Unit> =
         runIo(logger, fields(name, "backup")) {
-            val src = dir.resolve(name)
+            val src = pathOf(name)
             if (Files.notExists(src)) throw NoSuchFileException(src.toString())
             Files.move(src, dir.resolve("$name.bak"), REPLACE_EXISTING, ATOMIC_MOVE)
         }
+
+    /** dir 바로 아래 파일 이름만 받는다(경로 구분자·NUL·`.`·`..` 거부). 위반이면 IOException → runIo 가 Err(Io). */
+    private fun pathOf(name: String): Path {
+        val valid =
+            name.isNotEmpty() &&
+                name.none { it == '/' || it == '\\' || it == '\u0000' } &&
+                name != "." &&
+                name != ".." &&
+                Paths.get(name).fileName.toString() == name
+        if (!valid) throw IOException("invalid store name")
+        return dir.resolve(name)
+    }
 
     private fun fields(
         name: String,
