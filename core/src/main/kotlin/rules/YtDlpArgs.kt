@@ -4,10 +4,26 @@ import io.github.gloriouslegacy.ytdownloader.model.Format
 import io.github.gloriouslegacy.ytdownloader.model.ItemOptions
 import io.github.gloriouslegacy.ytdownloader.port.ToolPaths
 
+/** yt-dlp 실행 종류(ADR 0003 D1·D2). */
+sealed interface RunMode {
+    /** 1차: 단일 영상이면 본 다운로드, 재생목록이면 평면 목록만(`--flat-playlist`). */
+    data class Probe(
+        val url: String,
+    ) : RunMode
+
+    /** 2차(재생목록만): 평면 목록 중 공용 폴더에 없는 항목 URL 들을 한 번에, 일부 실패에도 계속(`-i`). */
+    data class Entries(
+        val urls: List<String>,
+    ) : RunMode
+}
+
 /** F6 yt-dlp 인자 표(V1·V2). 셸 문자열이 아니라 리스트, `--ignore-config` 항상, URL 앞 `--`. */
 object YtDlpArgs {
     /** 작업 폴더 아래 `.part` 등 임시 파일 폴더(`-P temp:`). 완성 파일은 작업 폴더 바로 아래(`-P home:`). */
     const val TEMP_SUBDIR = "tmp"
+
+    /** 작업 파일 이름은 영상 ID 기준(D3). 최종 이름은 엔진이 `FileNames` 로 다시 만든다. */
+    const val OUTPUT_TEMPLATE = "%(id).100B.%(ext)s"
 
     /** 로그에서 값(다음 인자)을 가릴 플래그. 비어 있음 — 쿠키 도입 시 채운다(D10). */
     private val SECRET_FLAGS: Set<String> = emptySet()
@@ -17,7 +33,7 @@ object YtDlpArgs {
     private const val HEIGHT_480 = 480
 
     fun build(
-        url: String,
+        mode: RunMode,
         options: ItemOptions,
         tools: ToolPaths,
         workDir: String,
@@ -33,10 +49,20 @@ object YtDlpArgs {
             if (options.subs.on && !f.isAudio) {
                 addAll(listOf("--write-subs", "--write-auto-subs", "--sub-langs", options.subs.lang, "--embed-subs"))
             }
-            addAll(listOf("--playlist-end", options.maxN.toString()))
-            if (options.singleOnly) add("--no-playlist")
-            addAll(listOf("-o", "%(title).${FileNames.titleByteBudget(f)}B [${FileNames.quality(f)}].%(ext)s"))
-            addAll(listOf("--", url))
+            when (mode) {
+                is RunMode.Probe -> {
+                    addAll(listOf("--flat-playlist", "--playlist-end", options.maxN.toString()))
+                    if (options.singleOnly) add("--no-playlist")
+                }
+                is RunMode.Entries -> addAll(listOf("--no-playlist", "-i"))
+            }
+            addAll(RunMarkers.printArgs())
+            addAll(listOf("-o", OUTPUT_TEMPLATE))
+            add("--")
+            when (mode) {
+                is RunMode.Probe -> add(mode.url)
+                is RunMode.Entries -> addAll(mode.urls)
+            }
         }
 
     fun maskForLog(args: List<String>): List<String> = args.mapIndexed { i, a -> if (i > 0 && args[i - 1] in SECRET_FLAGS) "***" else a }
