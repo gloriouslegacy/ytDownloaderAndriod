@@ -1,5 +1,6 @@
 package io.github.gloriouslegacy.ytdownloader.engine
 
+import io.github.gloriouslegacy.ytdownloader.model.FailureReason
 import io.github.gloriouslegacy.ytdownloader.model.HistoryEntry
 import io.github.gloriouslegacy.ytdownloader.model.ItemId
 import io.github.gloriouslegacy.ytdownloader.model.ItemOptions
@@ -9,6 +10,7 @@ import io.github.gloriouslegacy.ytdownloader.port.IoResult
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
 import io.github.gloriouslegacy.ytdownloader.port.Ports
 import io.github.gloriouslegacy.ytdownloader.port.ToolPaths
+import io.github.gloriouslegacy.ytdownloader.rules.FailStage
 import io.github.gloriouslegacy.ytdownloader.rules.IntakeWarning
 import io.github.gloriouslegacy.ytdownloader.rules.LogBuffer
 import io.github.gloriouslegacy.ytdownloader.rules.NewItem
@@ -17,6 +19,7 @@ import io.github.gloriouslegacy.ytdownloader.rules.QueueEffect
 import io.github.gloriouslegacy.ytdownloader.rules.QueueInput
 import io.github.gloriouslegacy.ytdownloader.rules.QueueMachine
 import io.github.gloriouslegacy.ytdownloader.rules.QueueState
+import io.github.gloriouslegacy.ytdownloader.rules.RunResult
 import io.github.gloriouslegacy.ytdownloader.rules.ShareText
 import io.github.gloriouslegacy.ytdownloader.rules.UrlIntake
 import kotlinx.coroutines.CompletableDeferred
@@ -55,6 +58,15 @@ sealed interface QueueEvent {
     data class IntakeWarnings(
         val warnings: Map<IntakeWarning, Int>,
         val origin: Origin,
+    ) : QueueEvent
+
+    /**
+     * 진행 항목이 완료·실패로 끝남(F10, D5). [item] 은 전이 뒤 항목, [Drained] 보다 먼저 온다.
+     * 큐 상태 구독은 같은 틱의 ClearDone·Delete·Retry 로 이 전이를 놓칠 수 있어 따로 낸다.
+     */
+    data class ItemFinished(
+        val item: QueueItem,
+        val result: RunResult,
     ) : QueueEvent
 
     /** 대기·진행 항목이 0개가 됨(F10). */
@@ -174,14 +186,16 @@ class QueueEngine(
     private suspend fun ask(input: QueueInput): List<QueueEffect> =
         CompletableDeferred<List<QueueEffect>>().also { inbox.send(Msg.Input(input, it)) }.await()
 
-    private fun handle(msg: Msg) {
+    private suspend fun handle(msg: Msg) {
         when (msg) {
             is Msg.Input -> apply(msg.input).also { msg.reply?.complete(it) }
             is Msg.Intake -> msg.reply.complete(intake(msg))
         }
     }
 
-    private fun apply(input: QueueInput): List<QueueEffect> {
+    /** ItemFinished 는 버리지 않게 suspend emit 으로, 효과(Drained 포함)를 작업자에 넘기기 전에 낸다 — 구독자가 버퍼만큼 밀리면 액터가 기다린다. */
+    private suspend fun apply(input: QueueInput): List<QueueEffect> {
+        val runningId = state.items.firstOrNull { it.state is ItemState.Running }?.id
         val t = QueueMachine.apply(state, input)
         state = t.state
         viewFlow.value = QueueView(t.state.items, t.state.stopped, t.state.toolGate)
@@ -189,11 +203,17 @@ class QueueEngine(
             val fields = mapOf("input" to input::class.simpleName, "effects" to t.effects.map { it::class.simpleName })
             ports.logger.log(LogLevel.Debug, "queue.apply", fields)
         }
+        val finished = state.items.firstOrNull { it.id == runningId && (it.state is ItemState.Done || it.state is ItemState.Failed) }
+        if (finished != null) {
+            // 진행 항목을 완료·실패로 끝내는 전이는 RunFinished 와 SystemLimit(다운로드 단계 실패, T10.6)뿐이다.
+            val result = (input as? QueueInput.RunFinished)?.result ?: RunResult.Failed(FailureReason.SystemLimit, FailStage.Download)
+            eventFlow.emit(QueueEvent.ItemFinished(finished, result))
+        }
         t.effects.forEach { effects.trySend(it) }
         return t.effects
     }
 
-    private fun intake(msg: Msg.Intake): EnqueueOutcome {
+    private suspend fun intake(msg: Msg.Intake): EnqueueOutcome {
         val text = if (msg.origin == Origin.Share) ShareText.extract(msg.text).joinToString("\n") else msg.text
         val options = UrlIntake.lockSubs(msg.options)
         val active =
