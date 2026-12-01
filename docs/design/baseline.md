@@ -51,7 +51,7 @@ Gradle 멀티 모듈 3개. 의존은 위→아래 한 방향이고 Gradle 의존
 | 큐 | `engine/QueueEngine`(코루틴 액터 1개) | 메모리만(F3). 프로세스가 죽으면 사라짐(F10) |
 | `settings.json` | `engine/SettingsService` | filesDir, `{"schema":1, ...}` |
 | `history.json` | `engine/HistoryService` | filesDir, `{"schema":1, "entries":[...]}` 최신 위, 500 상한, 손상 시 `.bak` |
-| `tools.json`(yt-dlp 버전·출처 apk/update·준비한 versionCode) | `engine/ToolsService` | filesDir |
+| 도구 준비 기록(yt-dlp 버전·출처 apk/update·준비한 versionCode) | `:platform LibraryTools` [변경 2026-12-01 · 메인 결정: 포트에 칸이 없어 platform 이 관리] | `noBackupFilesDir/youtubedl-android/ytd-tools.properties`(schema 1, reset 시 함께 삭제 → APK 판으로 재준비) |
 | 라이브러리 폴더 `noBackupFilesDir/youtubedl-android/**` + 라이브러리 SharedPreferences | `:platform LibraryTools` 만(라이브러리 내부 구조에 기대는 코드는 이 파일 한 곳) | 라이브러리 형식 |
 | `work/<item-id>/` | `engine/DownloadJob` → `WorkDir` | yt-dlp `-P temp:`·`-P home:` 를 여기로. 성공·건너뜀·변환 실패 시 삭제, 다운로드 단계 실패는 `.part` 유지(F5) |
 | MediaStore 행 | `engine/DownloadJob` → `MediaSaver` (생성만, 삭제하지 않음 — F8 은 기록만 지움) | `Movies/ytDownloader/…`, `Music/ytDownloader/…` |
