@@ -68,6 +68,7 @@ F5(큐 실행·사유 매핑·이어받기·잔존 0)·F6(파일명·폴더·이
 - 대안: Job 이 별도 `MutableStateFlow<Map<ItemId, Running>>` 에 직접 쓰고 QueueView 에서 합치기 — 채널 통과가 없어 가볍지만 쓰기 주체가 둘이 되어 건너뛰기 직후 늦은 진행 값이 Skipped 행 위에 다시 보이는 경쟁을 따로 막아야 함. 기각.
 
 ### D5 QueueEngine 효과 실행·완료 대기·알림 마지막 값 (지금 도입)
+- [변경 2026-12-01 · 메인 결정] 알림 전달은 "액터가 NotifyDriver 를 동기 호출" 대신 QueueEngine 이 `QueueEvent.ItemFinished(item, result)` 를 Drained 보다 먼저 suspend emit 하고 NotifyDriver 가 그 이벤트로 완료·실패를 판단한다(진행 알림만 queue 구독). 상태 구독만으로는 Done 직후 ClearDone·실패 직후 Retry 때 알림이 빠졌음(재현 테스트로 확인). SystemLimit 실패도 같은 이벤트. events 구독자는 계속 수집해야 한다(버퍼 64, 넘치면 액터가 기다림).
 - 구성: **액터**(입력 Channel → `QueueMachine.apply` → `state` 갱신, 응답형 효과 `EnqueueRejected`·`ToolGateGranted/Denied` 는 호출자 `CompletableDeferred` 에 즉시 응답) + **효과 작업자 1개**(효과 Channel, 받은 순서대로 하나씩 끝까지 실행).
   - `CancelRun(id)` → `jobs[id].cancelRun()`(리퍼 완료까지, 최대 약 3초 + α) → `cancelAndJoin`. 끝나야 다음 효과로 간다.
   - `DeletePartials(id)` → `WorkDir.delete(id)` / `KeepPartials` → 로그만.
