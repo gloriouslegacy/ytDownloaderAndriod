@@ -44,4 +44,4 @@ JDK 17 과 Android SDK 가 필요해요.
 
 ## 라이선스
 
-이 저장소의 소스 코드는 [MIT License](LICENSE) 를 따라요. 앱에 함께 들어가는 yt-dlp·Python·ffmpeg·QuickJS·youtubedl-android 등 외부 구성요소는 각자의 라이선스를 따라요.
+이 저장소와 배포 APK 는 [GNU General Public License v3.0](LICENSE)(GPL-3.0) 을 따라요. 앱에 함께 들어가는 youtubedl-android 가 GPL-3.0 이어서 전체를 같은 조건으로 배포해요. yt-dlp·Python·ffmpeg·QuickJS 등 외부 구성요소는 각자의 라이선스도 함께 따라요.
