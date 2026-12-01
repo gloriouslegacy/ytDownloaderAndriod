@@ -29,7 +29,7 @@ class SaveTargetTest {
         )
 
     private val single =
-        RunMarker.Entry(type = "video", id = "abc", title = "Lo-fi Mix", ext = "mp4", uploader = "Chill", channel = "Chill Ch")
+        RunMarker.Entry(id = "abc", title = "Lo-fi Mix", ext = "mp4", uploader = "Chill", channel = "Chill Ch") // P0: 단일 _type = null
 
     private val noFolder = SaveFolder(null, null)
 
@@ -55,6 +55,14 @@ class SaveTargetTest {
         assertEquals("Guest", SaveTarget.folder(flat.copy(playlistUploader = null, playlistChannel = "")).owner)
         assertEquals("Chill Ch", SaveTarget.folder(single.copy(uploader = null)).owner)
         assertEquals(SaveFolder(null, null), SaveTarget.folder(RunMarker.Entry(playlistTitle = "")))
+    }
+
+    // P0 ⑦ 채널 루트 평면 항목: uploader·channel 없이 playlist_uploader·playlist_channel 만 온다
+    @Test
+    fun channelEntryOwnerFromPlaylistFieldsOnly() {
+        val channel = RunMarker.Entry(type = "url", id = "v1", playlistTitle = "Videos", playlistUploader = "jawed", playlistChannel = "Ch")
+        assertEquals(SaveFolder("jawed", "Videos"), SaveTarget.folder(channel))
+        assertEquals("Ch", SaveTarget.folder(channel.copy(playlistUploader = null)).owner)
     }
 
     // T6.4 단일 영상(재생목록 아님)은 재생목록 단계 생략, 업로더 없으면 업로더 단계도 생략

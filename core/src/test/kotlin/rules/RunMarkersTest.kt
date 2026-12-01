@@ -43,14 +43,15 @@ class RunMarkersTest {
         assertEquals(expected, RunMarkers.parse(line))
     }
 
+    // P0 실측: 단일 영상 ENTRY 의 _type 은 null("video" 아님)
     @Test
     fun singleVideoEntryIgnoresUnknownKeys() {
         val line =
-            """YTD1 ENTRY {"_type":"video","id":"abc","title":"Lo-fi \"Mix\"\nnext","ext":"mp4","acodec":"opus",""" +
+            """YTD1 ENTRY {"_type":null,"id":"abc","title":"Lo-fi \"Mix\"\nnext","ext":"mp4","acodec":"opus",""" +
                 """"uploader":"Up","channel":"Ch","extra":{"x":[1,2]}}"""
         val expected =
             RunMarker.Entry(
-                type = "video",
+                type = null,
                 id = "abc",
                 title = "Lo-fi \"Mix\"\nnext",
                 ext = "mp4",

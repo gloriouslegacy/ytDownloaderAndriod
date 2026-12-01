@@ -250,6 +250,7 @@ class DownloadJob(
                 return
             }
             val target = folder ?: SaveTarget.folder(entry).also { folder = it }
+            // P0 실측: 평면 항목만 _type=url, 단일은 null. 단일 ENTRY.url 은 재생 URL(googlevideo)이라 쓰지 않는다.
             if (entry.type == "url") {
                 entries += entry
                 if (entries.size == 1) report(running, entry.playlistTitle ?: title)

@@ -73,10 +73,14 @@ class DownloadJobTest {
         attempt = 1,
     )
 
+    // P0 실측: 단일 ENTRY 는 _type 없음(null), url 은 페이지가 아니라 재생 URL(googlevideo)일 수 있다
     private fun single(
         title: String = "Lo-fi Mix",
         extra: String = "",
-    ) = entryLine("""{"_type":"video","id":"abc","title":"$title","ext":"mp4","uploader":"Chill"$extra}""")
+    ) = entryLine(
+        """{"_type":null,"id":"abc","url":"https://rr1---sn-x.googlevideo.com/videoplayback?id=abc","title":"$title",""" +
+            """"ext":"mp4","uploader":"Chill"$extra}""",
+    )
 
     private fun file(
         title: String = "Lo-fi Mix",
@@ -205,7 +209,7 @@ class DownloadJobTest {
     fun t6_7_existsCheckedAgainRightBeforeSave() =
         runTest {
             media.existing += "Movies/ytDownloader/" to "Lo-fi Mix [best].mp4"
-            val result = run(entryLine("""{"_type":"video"}"""), file())
+            val result = run(entryLine("""{"_type":null}"""), file())
             assertEquals(RunResult.Done(true, Location("Movies/ytDownloader/Lo-fi Mix [best].mp4", null)), result)
             assertTrue(media.saved.isEmpty())
             assertTrue(runner.cancels.isEmpty())
