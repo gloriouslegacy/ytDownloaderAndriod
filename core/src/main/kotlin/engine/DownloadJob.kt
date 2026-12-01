@@ -166,7 +166,7 @@ class DownloadJob(
                 is Exit.NotStarted -> RunResult.Failed(FailureReason.ToolMissing, FailStage.Download)
                 is Exit.Code ->
                     RunResult.Failed(
-                        FailureMapper.map(notes) ?: FailureReason.Raw("exit ${exit.code}"),
+                        FailureMapper.reason(notes, exit.code),
                         if (converted) FailStage.Convert else FailStage.Download,
                     )
             }

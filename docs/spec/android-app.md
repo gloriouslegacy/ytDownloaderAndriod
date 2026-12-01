@@ -69,6 +69,7 @@
 완료 기준: 동시 진행 항목은 최대 1개. 실패 뒤 다음 항목이 자동 시작된다. 건너뛰기·중지·실패 뒤 yt-dlp·ffmpeg·qjs 프로세스가 남지 않는다(`adb shell ps` 확인). 사유 매핑 ①~⑤가 예시대로. 다운로드 단계 실패 뒤 [재시도]하면 이미 받은 바이트부터 이어받는다(가짜 실행기에서 이어받기 인자·부분 파일 유지 확인 + 수동 점검). 다운로드 중에도 화면 입력이 막히지 않는다(수동 점검: 진행 중 큐 스크롤·URL 입력·버튼 반응이 1초 안).
 인터페이스: core `Engine.skip/stopAll/resume/retry/delete/clearDone` · `queue: StateFlow<QueueView>` · rules `QueueMachine.apply`·`FailureMapper.map` · port `YtDlpRunner.run/cancel`·`WorkDir` · platform `LibraryYtDlpRunner`·`ProcessReaper`
 배치: core rules/QueueMachine·rules/FailureMapper·engine/QueueEngine·engine/DownloadJob · platform LibraryYtDlpRunner·ProcessReaper·FileWorkDir · app ui/main/QueueList·QueueRow · ~1,150 (테스트 ~450)
+[변경 2026-12-01 · 원인: 경계값(빈 ERROR 줄·ERROR 줄 없음) · spec-reviewer 예측: 없음] 사유 ⑤ 보충 — 뒤가 빈 `ERROR:` 줄은 건너뛰고, ERROR 줄이 없으면 마지막 비어 있지 않은 출력 줄(진행 줄 제외) 원문, 그것도 없으면 `exit <코드>`. 사유가 빈 문자열이 되지 않는다 · 메인 결정(에뮬레이터 비행기 모드 점검에서 빈 사유 발견)
 테스트: T5.1 상태 전이(가짜 실행기) / T5.2 실패 후 다음 시작 / T5.3 전체 중지 후 자동 시작 멈춤 / T5.4 재시도 = 같은 옵션·큐 끝 / T5.6 실패 단계별 부분 파일 유지·삭제 / T5.5 사유 매핑 ①~⑤·우선순위
 
 ## F6 다운로드 결과물 규칙

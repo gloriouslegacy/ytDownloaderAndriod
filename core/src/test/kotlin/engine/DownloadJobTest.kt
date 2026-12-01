@@ -126,7 +126,7 @@ class DownloadJobTest {
             assertEquals(emptyList<ItemId>(), workDir.deleted) // 정리는 QueueMachine 효과 몫(D1)
         }
 
-    // T5.5 사유 매핑 ①~⑤·우선순위(마지막 ERROR 줄), 오류 줄 없음 → 종료 코드, 실행 불가 → ToolMissing
+    // T5.5 사유 매핑 ①~⑤·우선순위(마지막 ERROR 줄), 오류 줄 없음 → 진행 줄 뺀 마지막 줄, 실행 불가 → ToolMissing
     @Test
     fun t5_5_failureReasonsFromLastErrorLine() =
         runTest {
@@ -139,12 +139,22 @@ class DownloadJobTest {
                     Script(listOf("ERROR: Sign in to confirm your age"), exit = Exit.Code(1)) to FailureReason.LoginRequired,
                     Script(listOf("ERROR: [Errno 28] No space left on device"), exit = Exit.Code(1)) to FailureReason.NoSpace,
                     Script(listOf("ERROR: HTTP Error 403"), exit = Exit.Code(1)) to FailureReason.Raw("HTTP Error 403"),
-                    Script(listOf("WARNING: slow", "[download]  10.0% of 5.00MiB"), exit = Exit.Code(2)) to FailureReason.Raw("exit 2"),
+                    Script(listOf("WARNING: slow", "[download]  10.0% of 5.00MiB"), exit = Exit.Code(2)) to
+                        FailureReason.Raw("WARNING: slow"),
                     Script(exit = Exit.NotStarted("no python")) to FailureReason.ToolMissing,
                 )
             cases.forEach { runner.enqueue(it.first) }
             val results = cases.map { job().run(item()) }
             assertEquals(cases.map { failed(it.second, FailStage.Download) }, results)
+        }
+
+    // T5.5 사유 ⑤ 보충: 빈 ERROR 줄은 사유가 아니다 → 마지막 비어 있지 않은 줄 → `exit <코드>`(실측: 비행기 모드 Raw(""))
+    @Test
+    fun t5_5_blankErrorLineNeverGivesBlankReason() =
+        runTest {
+            val lastLine = run("[download] Destination: /work/7/abc.webm", "[download]  10.0% of 5.00MiB", "ERROR: ", exit = Exit.Code(1))
+            assertEquals(failed(FailureReason.Raw("[download] Destination: /work/7/abc.webm"), FailStage.Download), lastLine)
+            assertEquals(failed(FailureReason.Raw("exit 1"), FailStage.Download), run("ERROR:", " ", exit = Exit.Code(1)))
         }
 
     // T5.6 실패 단계: 변환 줄 뒤 실패 → Convert, 그 전 → Download(부분 파일 유지는 머신이 단계로 판단), 저장 → Save

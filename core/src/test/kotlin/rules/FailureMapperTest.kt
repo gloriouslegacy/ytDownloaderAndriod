@@ -48,6 +48,13 @@ class FailureMapperTest {
     }
 
     @Test
+    fun t5_5_reasonIsNeverBlank() {
+        assertEquals(FailureReason.Raw("HTTP Error 403"), FailureMapper.reason(listOf("ERROR: HTTP Error 403", "ERROR: "), 1))
+        assertEquals(FailureReason.Raw("WARNING: x"), FailureMapper.reason(listOf(" WARNING: x ", "ERROR:", "  "), 1))
+        assertEquals(FailureReason.Raw("exit 2"), FailureMapper.reason(listOf("ERROR: ", ""), 2))
+    }
+
+    @Test
     fun errorTextInsideLineIsNotErrorLine() {
         assertNull(map("[download] Destination: ERROR: x.mp4"))
         assertEquals(FailureReason.NoSpace, map("  ERROR: No space left"))
