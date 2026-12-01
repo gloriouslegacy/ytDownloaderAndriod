@@ -91,10 +91,54 @@ class ProcessReaperTest {
         assertEquals(listOf(201, 202), reaper().scan().sorted())
     }
 
+    @Test
+    fun parseStatus_forgedLinesFromNewlineCommDoNotWin() {
+        // comm 에 개행을 넣어 Uid·State 를 앞에 위조해도 커널이 뒤에 쓴 줄(마지막 일치)이 이긴다
+        val kernel = status("x", state = "Z (zombie)", uid = OTHER_UID).drop(1)
+        val forged = listOf("Name:\tlibpython.so", "Uid:\t$APP_UID", "State:\tS (sleeping)") + kernel
+        assertEquals(ProcStatus("libpython.so", 'Z', OTHER_UID), parseStatus(forged))
+        // Name 은 첫 줄에서만 — 뒤에 끼운 Name 줄은 무시
+        assertNull(parseStatus(listOf("Umask:\t0077", "Name:\tlibpython.so", "State:\tS (sleeping)", "Uid:\t$APP_UID")))
+    }
+
+    @Test
+    fun scan_readsNonUtf8StatusAndRejectsForgedOtherUid() {
+        val dir = File(tmp.root, "201").apply { mkdirs() }
+        val bytes = "Name:\tlibpythonÿ.so\nState:\tS (sleeping)\nUid:\t$APP_UID\t$APP_UID\n".toByteArray(Charsets.ISO_8859_1)
+        File(dir, "status").writeBytes(bytes)
+        proc("202", listOf("Name:\tlibffmpeg.so", "Uid:\t$APP_UID") + status("x", uid = OTHER_UID).drop(1))
+        assertEquals(listOf(201), reaper().scan())
+    }
+
+    @Test
+    fun isReapTarget_nameMustStartWithChildPrefix() {
+        listOf("notpython", "xffmpeg", "sh-qjs", "liblibffprobe", " python").forEach {
+            assertFalse(it, isReapTarget(OTHER_PID, ProcStatus(it, 'S', APP_UID), MAIN_PID, APP_UID))
+        }
+    }
+
+    @Test
+    fun signalIfTarget_rechecksStatusBeforeSignal() {
+        val sent = mutableListOf<Pair<Int, Int>>()
+        val reaper = ProcessReaper(logger, tmp.root.path, myPid = MAIN_PID, myUid = APP_UID, signal = { pid, sig -> sent += pid to sig })
+        proc("201", status("libffmpeg.so"))
+        proc("202", status("libqjs.so"))
+        assertEquals(listOf(201, 202), reaper.scan().sorted())
+        // 스캔 뒤 pid 재사용: 202 는 다른 uid 의 다른 프로세스, 201 은 끝남
+        proc("202", status("sh", uid = OTHER_UID))
+        File(tmp.root, "201/status").delete()
+        assertFalse(reaper.signalIfTarget(201, SIG))
+        assertFalse(reaper.signalIfTarget(202, SIG))
+        proc("203", status("libpython.so"))
+        assertTrue(reaper.signalIfTarget(203, SIG))
+        assertEquals(listOf(203 to SIG), sent)
+    }
+
     private companion object {
         const val MAIN_PID = 100
         const val OTHER_PID = 300
         const val APP_UID = 10123
         const val OTHER_UID = 10999
+        const val SIG = 15
     }
 }
