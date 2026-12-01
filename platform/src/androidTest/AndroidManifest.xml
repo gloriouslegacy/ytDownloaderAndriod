@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- spike S3·S4: 계측 테스트 APK 가 yt-dlp 로 공개 영상에 접근 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>
