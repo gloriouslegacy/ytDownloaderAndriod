@@ -197,6 +197,27 @@ class YtDlpUpdaterTest {
         }
 
     @Test
+    fun t2_1_malformedTagIsBadReleaseWithoutDownload() =
+        ready {
+            for (bad in listOf("2026.11.20/../../../evil", "2026.11.20?x", "v2026.11.20", "2026.11.20.", "9999.99.99/x", " ")) {
+                http.json[ToolSources.YTDLP_LATEST_RELEASE] = IoResult.Ok("""{"tag_name":"$bad"}""")
+                val gate = FakeGate()
+                assertEquals(bad, UpdateResult.Failed(UpdateFailure.BadRelease), updater.updateNow(gate))
+                assertKeptWithoutInstall(UpdateFailure.BadRelease, gate)
+            }
+            assertEquals(listOf(ToolSources.YTDLP_LATEST_RELEASE), http.requests.distinct())
+            assertTrue(http.downloads.isEmpty())
+        }
+
+    @Test
+    fun ytDlpTagFormat() {
+        for (ok in listOf("2026.11.20", "2026.11.20.123456789")) assertTrue(ok, ToolSources.isYtDlpTag(ok))
+        for (bad in listOf("", "2024.01.01/../../../evil", "2024.01.01?x", "v2024.01.01", "2024.1.01", "2024.01.01.1234567890")) {
+            assertFalse(bad, ToolSources.isYtDlpTag(bad))
+        }
+    }
+
+    @Test
     fun sha256ForParsesSumsStrictly() {
         assertEquals(HASH, ToolSources.sha256For(SUMS, "yt-dlp"))
         assertEquals(HASH, ToolSources.sha256For("${HASH.uppercase()} *yt-dlp\r\n", "yt-dlp"))
