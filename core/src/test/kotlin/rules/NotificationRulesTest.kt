@@ -96,4 +96,17 @@ class NotificationRulesTest {
             specs,
         )
     }
+
+    // T7.4 시계가 과거로 돌아가면(now < lastProgressAt) 진행 알림을 보내고 기준 시각을 다시 잡는다
+    @Test
+    fun progressSentWhenClockGoesBackwards() {
+        val specs =
+            run(
+                listOf(10_000L, 5_000L, 5_400L).mapIndexed { i, t ->
+                    NotifyEvent.ProgressTick("A", i.toDouble(), 0, now = t)
+                },
+                notifyOn = true,
+            )
+        assertEquals(listOf(NotificationSpec.Progress("A", 0.0, 0), NotificationSpec.Progress("A", 1.0, 0)), specs)
+    }
 }

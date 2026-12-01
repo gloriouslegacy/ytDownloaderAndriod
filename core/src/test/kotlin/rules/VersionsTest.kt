@@ -53,4 +53,12 @@ class VersionsTest {
         assertTrue(Versions.dueForCheck(last, last + 24 * hour))
         assertTrue(Versions.dueForCheck(null, last))
     }
+
+    // T2.2 시계가 과거로 돌아가 저장 시각이 미래면 확인한다(멈춤 방지)
+    @Test
+    fun dueForCheckWhenLastIsInFuture() {
+        val last = 1_700_000_000_000L
+        assertTrue(Versions.dueForCheck(last, last - 1))
+        assertTrue(Versions.dueForCheck(last, last - 30 * hour))
+    }
 }
