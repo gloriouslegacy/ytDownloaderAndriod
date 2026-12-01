@@ -12,6 +12,7 @@ import io.github.gloriouslegacy.ytdownloader.fakes.VirtualClock
 import io.github.gloriouslegacy.ytdownloader.fakes.entryLine
 import io.github.gloriouslegacy.ytdownloader.fakes.fileLine
 import io.github.gloriouslegacy.ytdownloader.model.FailureReason
+import io.github.gloriouslegacy.ytdownloader.model.Format
 import io.github.gloriouslegacy.ytdownloader.model.ItemId
 import io.github.gloriouslegacy.ytdownloader.model.ItemState
 import io.github.gloriouslegacy.ytdownloader.model.NotificationSpec
@@ -45,6 +46,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -286,6 +288,29 @@ class EngineTest {
             assertTrue(engine.item(2).state is ItemState.Running)
             assertTrue(logger.entries.none { it.event == "engine.crash" })
             assertEquals(LogLevel.Error, logger.entries.single { it.event == "queue.crash" }.level)
+        }
+
+    @Test
+    fun enqueueFormatOverridesSnapshotWithoutSaving() =
+        runTest {
+            // T4.2·F8 [다시 큐에]: 지정 포맷은 그 항목에만 고정되고(음원이면 자막 끔) 설정은 바뀌지도 저장되지도 않는다.
+            val saved = Settings(format = Format.BEST, subsOn = true)
+            store.files[SettingsService.NAME] = SettingsRules.encode(saved)
+            runner.enqueue(Script(hold = true))
+            val engine = engine()
+            engine.start()
+            advanceUntilIdle()
+            engine.enqueue("https://youtu.be/u1", Origin.Share, Format.MP3)
+            engine.enqueue("https://youtu.be/u2", Origin.App)
+            advanceUntilIdle()
+            val shared = engine.item(1).options
+            val plain = engine.item(2).options
+            assertEquals(Format.MP3, shared.format)
+            assertFalse(shared.subs.on)
+            assertEquals(Format.BEST, plain.format)
+            assertTrue(plain.subs.on)
+            assertEquals(saved, engine.settings.value)
+            assertTrue(store.writes.none { it.first == SettingsService.NAME })
         }
 
     @Test

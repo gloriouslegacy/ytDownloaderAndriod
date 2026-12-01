@@ -1,6 +1,7 @@
 package io.github.gloriouslegacy.ytdownloader.engine
 
 import io.github.gloriouslegacy.ytdownloader.model.FailureReason
+import io.github.gloriouslegacy.ytdownloader.model.Format
 import io.github.gloriouslegacy.ytdownloader.model.HistoryEntry
 import io.github.gloriouslegacy.ytdownloader.model.ItemOptions
 import io.github.gloriouslegacy.ytdownloader.model.ItemState
@@ -135,13 +136,18 @@ class Engine(
         }
     }
 
-    /** F3(App)·F4(Share). 옵션은 지금 설정의 스냅샷이고, 설정을 읽기 전이면 다 읽을 때까지 기다린다. */
+    /**
+     * F3(App)·F4(Share)·F8 [다시 큐에]. 옵션은 지금 설정의 스냅샷이고, 설정을 읽기 전이면 다 읽을 때까지 기다린다.
+     * [format] 이 있으면 스냅샷의 포맷만 바꾼다(F4 시트·F8 기록 포맷, 설정은 바꾸지도 저장하지도 않음). 음원 자막 끔은 큐가 고정한다.
+     */
     suspend fun enqueue(
         text: String,
         origin: Origin,
+        format: Format? = null,
     ): EnqueueOutcome {
         loaded.await()
-        return queueEngine.enqueue(text, optionsOf(settings.value), origin)
+        val options = optionsOf(settings.value)
+        return queueEngine.enqueue(text, format?.let { options.copy(format = it) } ?: options, origin)
     }
 
     /** Skip·StopAll·Resume·Retry·Delete·ClearDone·SystemLimit(F5·F10). 추가는 [enqueue], 실행 결과·도구 게이트는 엔진 내부 입력이라 받지 않는다. */
