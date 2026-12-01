@@ -75,6 +75,11 @@ class Notifier(
         } catch (e: SecurityException) {
             // 일부 기기는 권한 없을 때 버리지 않고 던진다 — 알림만 빠지고 다운로드는 계속(F10)
             logger.log(LogLevel.Warn, "notify", mapOf("kind" to kind, "id" to id, "ok" to false, "detail" to e.toString()))
+        } catch (e: IllegalArgumentException) {
+            // 그 밖의 실패도 collect 를 끊지 않는다
+            logger.log(LogLevel.Warn, "notify", mapOf("kind" to kind, "id" to id, "ok" to false, "detail" to e.toString()))
+        } catch (e: IllegalStateException) {
+            logger.log(LogLevel.Warn, "notify", mapOf("kind" to kind, "id" to id, "ok" to false, "detail" to e.toString()))
         }
     }
 

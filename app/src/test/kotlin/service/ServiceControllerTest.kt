@@ -16,16 +16,11 @@ class ServiceControllerTest {
     private class FakeStarter(
         private val failFirstStart: Boolean = false,
     ) : ServiceStarter {
-        var starts = 0
-        var stops = 0
+        val calls = mutableListOf<String>()
 
-        override fun start() {
-            starts++
-            check(!(failFirstStart && starts == 1)) { "fgs start not allowed" }
-        }
-
-        override fun stop() {
-            stops++
+        override fun send(action: String) {
+            calls += action
+            check(!(failFirstStart && calls.size == 1)) { "fgs start not allowed" }
         }
     }
 
@@ -55,16 +50,30 @@ class ServiceControllerTest {
         runTest {
             val starter = FakeStarter()
             drive(starter, listOf(true, true, false))
-            assertEquals(1, starter.starts)
-            assertEquals(1, starter.stops)
+            assertEquals(listOf(START, SHUTDOWN), starter.calls)
         }
 
+    // 리뷰 결함: 시작 직후 false 에 stopService 가 onStartCommand 보다 먼저 오면 startForeground 미호출 크래시(API 31+)
+    // → 종료도 액션 Intent 로 보내 서비스가 startForeground 뒤 끝낸다
+    @Test
+    fun stopBeforeStartCommandStillStartsForeground() =
+        runTest {
+            val starter = FakeStarter()
+            drive(starter, listOf(true, false))
+            assertEquals(listOf(START, SHUTDOWN), starter.calls)
+        }
+
+    // 시작 실패한 서비스에는 종료를 보내지 않는다(새로 띄우지 않게)
     @Test
     fun failedStartKeepsWatching() =
         runTest {
             val starter = FakeStarter(failFirstStart = true)
-            drive(starter, listOf(true, false, true))
-            assertEquals(2, starter.starts)
-            assertEquals(1, starter.stops)
+            drive(starter, listOf(true, false, true, false))
+            assertEquals(listOf(START, START, SHUTDOWN), starter.calls)
         }
+
+    private companion object {
+        const val START = DownloadService.ACTION_START
+        const val SHUTDOWN = DownloadService.ACTION_SHUTDOWN
+    }
 }

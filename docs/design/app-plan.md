@@ -59,7 +59,7 @@ implementer 발주(1건 = 완료 기준 1개 · 수정 파일 5개 이하)로 �
 - 대안: Navigation Compose — 목적지 3개·인자 없음·딥링크 1개에 의존 1개와 route 문자열이 늘어난다. 도입 조건: 인자 있는 목적지나 화면 4개 이상.
 
 ### D8 서비스·알림 배치 (지금 도입, 0001 D7 구체화)
-- `ServiceController`(App 스코프, AppContainer 가 생성·시작): `engine.serviceNeeded` 가 true 로 바뀌면 `startForegroundService`, false 면 `stopService`.
+- `ServiceController`(App 스코프, AppContainer 가 생성·시작): `engine.serviceNeeded` 가 true 로 바뀌면 `startForegroundService(ACTION_START)`, false 면 시작한 적이 있을 때만 `startService(ACTION_SHUTDOWN)` — 서비스는 어떤 액션이든 먼저 `startForeground` 후 분기(stopService 가 onStartCommand 보다 먼저 와 생기는 FGS 크래시 방지, service_notify_r2).
 - `Notifier`(App 스코프): `engine.notifications` 수집 — `Progress` 는 서비스 알림 id 로 갱신(1초 제한은 core NotifyDriver 가 이미 함), `Done`·`Failed`·`Drained` 는 별도 id. 서비스가 이미 끝난 뒤 오는 Drained 도 보내야 해서 서비스 밖에 둔다. 채널 2개(진행 LOW·결과 DEFAULT). 탭: 단일 완료 → `Opener` 파일 열기, 재생목록 → MainActivity `EXTRA_TAB=history`.
 - `DownloadService`(얇게): `onStartCommand` 에서 `ServiceCompat.startForeground(id, Notifier.initial, SPECIAL_USE)`, `ACTION_STOP`([중지]) → `engine.command(StopAll)`, `onTimeout` → `engine.command(QueueInput.SystemLimit)` + `stopSelf`.
 - 알림 권한 요청(13+, 미허용): MainActivity 가 큐가 처음 활성일 때 프로세스당 1회 `RequestPermission`. 공유 시트 경로는 요청하지 않음(배너가 다음 앱 열 때 안내) [제안].
