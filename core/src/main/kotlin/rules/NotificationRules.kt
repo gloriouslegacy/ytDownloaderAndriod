@@ -22,6 +22,8 @@ sealed interface NotifyEvent {
         val percent: Double?,
         val waiting: Int,
         val now: Long,
+        /** 항목 id·단계·n·제목이 바뀌었으면 true — 1초 제한을 무시하고 보낸다(D5). 판정은 호출자. */
+        val force: Boolean = false,
     ) : NotifyEvent
 }
 
@@ -66,7 +68,8 @@ object NotificationRules {
             is NotifyEvent.ProgressTick -> {
                 val last = state.lastProgressAt
                 // 시계가 과거로 가면(now < last) 통과시켜 기준을 다시 잡는다
-                if (last != null && event.now >= last && event.now - last < PROGRESS_MIN_INTERVAL_MS) {
+                val throttled = last != null && event.now >= last && event.now - last < PROGRESS_MIN_INTERVAL_MS
+                if (throttled && !event.force) {
                     NotifyDecision(state, emptyList())
                 } else {
                     val spec = NotificationSpec.Progress(event.title, event.percent, event.waiting)
