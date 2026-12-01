@@ -1,0 +1,181 @@
+package io.github.gloriouslegacy.ytdownloader.ui.main
+
+import io.github.gloriouslegacy.ytdownloader.engine.AppUpdateResult
+import io.github.gloriouslegacy.ytdownloader.engine.QueueView
+import io.github.gloriouslegacy.ytdownloader.model.FailureReason
+import io.github.gloriouslegacy.ytdownloader.model.Format
+import io.github.gloriouslegacy.ytdownloader.model.ItemId
+import io.github.gloriouslegacy.ytdownloader.model.ItemState
+import io.github.gloriouslegacy.ytdownloader.model.QueueItem
+import io.github.gloriouslegacy.ytdownloader.model.Settings
+import io.github.gloriouslegacy.ytdownloader.model.Stage
+import io.github.gloriouslegacy.ytdownloader.model.ToolFailure
+import io.github.gloriouslegacy.ytdownloader.model.ToolsState
+import io.github.gloriouslegacy.ytdownloader.rules.IntakeWarning
+import io.github.gloriouslegacy.ytdownloader.rules.ProgressParser
+import io.github.gloriouslegacy.ytdownloader.rules.SettingsError
+
+/**
+ * 메인 화면이 엔진 밖에서 들고 있는 입력(VM 소유). maxNDraft·subsLangDraft 는 저장 전·검증 실패 중인 칸 글자(null 이면 설정값 표시).
+ * warnings 는 마지막 [큐에 추가]의 경고(F3 `url-warning`), toolsReadyFlash 는 "준비 완료" 3초 표시 중(F1),
+ * appUpdate 는 engine.appUpdate.latest 를 옮겨 둔 값(F12).
+ */
+data class MainInputs(
+    val urls: String = "",
+    val appUpdate: AppUpdateResult? = null,
+    val warnings: Map<IntakeWarning, Int> = emptyMap(),
+    val maxNDraft: String? = null,
+    val subsLangDraft: String? = null,
+    val optionErrors: Set<SettingsError> = emptySet(),
+    val notifEnabled: Boolean = true,
+    val toolsReadyFlash: Boolean = false,
+)
+
+/** 상단 배너(F1·F12·F10). [MainUiState.banners] 는 도구 → 앱 새 버전 → 알림 꺼짐 순. */
+sealed interface MainBanner {
+    data object ToolsPreparing : MainBanner
+
+    data class ToolsFailed(
+        val code: ToolFailure,
+    ) : MainBanner
+
+    data object ToolsReady : MainBanner
+
+    data class AppUpdate(
+        val tag: String,
+        val url: String,
+    ) : MainBanner
+
+    data object NotifOff : MainBanner
+}
+
+/** prototype `queue-row-*` 6종. */
+enum class RowKind { Running, Waiting, Done, DoneExists, Skipped, Failed }
+
+/**
+ * F7 진행 표시. 문구 없이 숫자 문자열만: percent `42%`, speed `3.1MB/s`, eta `0:37`(앞의 "남은"은 R.string.queue_eta), count `2/5`.
+ * fraction 이 null 이면 불확정 바.
+ */
+data class RowProgress(
+    val stage: Stage,
+    val fraction: Float?,
+    val percent: String?,
+    val speed: String?,
+    val eta: String?,
+    val count: String?,
+)
+
+/** title 은 메타 제목, 없으면 URL(F3). progress 는 Running 만, reason 은 Failed 만. */
+data class QueueRowUi(
+    val id: ItemId,
+    val title: String,
+    val format: Format,
+    val kind: RowKind,
+    val progress: RowProgress? = null,
+    val reason: FailureReason? = null,
+)
+
+/** "N개 대기 · N개 진행 · N개 실패"(R.string.queue_summary) 의 세 수. */
+data class QueueSummary(
+    val waiting: Int,
+    val running: Int,
+    val failed: Int,
+)
+
+/** 메인 화면 상태(app-plan D6). 문구가 아니라 코드·숫자이고 Composable 이 Texts 로 바꾼다. */
+data class MainUiState(
+    val input: String,
+    val canAdd: Boolean,
+    val warnings: Map<IntakeWarning, Int>,
+    val format: Format,
+    val subsOn: Boolean,
+    val subsEnabled: Boolean,
+    val subsLang: String,
+    val thumbnail: Boolean,
+    val structured: Boolean,
+    val maxN: String,
+    val singleOnly: Boolean,
+    val optionErrors: Set<SettingsError>,
+    val banners: List<MainBanner>,
+    val summary: QueueSummary,
+    val stopped: Boolean,
+    val rows: List<QueueRowUi>,
+    val logs: List<String>,
+) {
+    companion object {
+        /** [큐에 추가] 활성 = 입력 있음 ∧ 도구 준비됨 ∧ 교체·다시 준비 중 아님(F3·F1·F2). 음원 포맷이면 자막 꺼진 채 비활성(F3). */
+        fun from(
+            queue: QueueView,
+            logs: List<String>,
+            tools: ToolsState,
+            settings: Settings,
+            inputs: MainInputs,
+        ): MainUiState {
+            val audio = settings.format.isAudio
+            return MainUiState(
+                input = inputs.urls,
+                canAdd = inputs.urls.isNotBlank() && tools == ToolsState.Ready && !queue.toolGate,
+                warnings = inputs.warnings,
+                format = settings.format,
+                subsOn = settings.subsOn && !audio,
+                subsEnabled = !audio,
+                subsLang = inputs.subsLangDraft ?: settings.subsLang,
+                thumbnail = settings.thumbnail,
+                structured = settings.structured,
+                maxN = inputs.maxNDraft ?: settings.maxN.toString(),
+                singleOnly = settings.singleOnly,
+                optionErrors = inputs.optionErrors,
+                banners = banners(tools, inputs),
+                summary =
+                    QueueSummary(
+                        waiting = queue.items.count { it.state == ItemState.Waiting },
+                        running = queue.items.count { it.state is ItemState.Running },
+                        failed = queue.items.count { it.state is ItemState.Failed },
+                    ),
+                stopped = queue.stopped,
+                rows = queue.items.map(::row),
+                logs = logs,
+            )
+        }
+
+        private fun banners(
+            tools: ToolsState,
+            inputs: MainInputs,
+        ): List<MainBanner> =
+            listOfNotNull(
+                when {
+                    tools == ToolsState.Preparing -> MainBanner.ToolsPreparing
+                    tools is ToolsState.Failed -> MainBanner.ToolsFailed(tools.code)
+                    tools == ToolsState.Ready && inputs.toolsReadyFlash -> MainBanner.ToolsReady
+                    else -> null
+                },
+                (inputs.appUpdate as? AppUpdateResult.NewVersion)?.let { MainBanner.AppUpdate(it.tag, it.url) },
+                MainBanner.NotifOff.takeUnless { inputs.notifEnabled },
+            )
+
+        private fun row(item: QueueItem): QueueRowUi {
+            val base = QueueRowUi(item.id, item.title ?: item.url, item.options.format, RowKind.Waiting)
+            return when (val s = item.state) {
+                ItemState.Waiting -> base
+                is ItemState.Running -> base.copy(kind = RowKind.Running, progress = progress(s))
+                is ItemState.Done -> base.copy(kind = if (s.alreadyExists) RowKind.DoneExists else RowKind.Done)
+                ItemState.Skipped -> base.copy(kind = RowKind.Skipped)
+                is ItemState.Failed -> base.copy(kind = RowKind.Failed, reason = s.reason)
+            }
+        }
+
+        private fun progress(s: ItemState.Running): RowProgress {
+            val p = s.progress
+            return RowProgress(
+                stage = s.stage,
+                fraction = p?.percent?.let { (it / PERCENT).coerceIn(0.0, 1.0).toFloat() },
+                percent = p?.percent?.let { "${it.toInt()}%" },
+                speed = p?.speedBps?.let(ProgressParser::formatSpeed),
+                eta = p?.etaSec?.let(ProgressParser::formatEta),
+                count = if (s.n != null && s.m != null) "${s.n}/${s.m}" else null,
+            )
+        }
+
+        private const val PERCENT = 100.0
+    }
+}

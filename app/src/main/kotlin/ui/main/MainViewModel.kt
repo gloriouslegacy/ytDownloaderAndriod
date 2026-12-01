@@ -1,0 +1,229 @@
+package io.github.gloriouslegacy.ytdownloader.ui.main
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.gloriouslegacy.ytdownloader.App
+import io.github.gloriouslegacy.ytdownloader.engine.Engine
+import io.github.gloriouslegacy.ytdownloader.engine.QueueEvent
+import io.github.gloriouslegacy.ytdownloader.engine.SettingsUpdate
+import io.github.gloriouslegacy.ytdownloader.model.Format
+import io.github.gloriouslegacy.ytdownloader.model.Settings
+import io.github.gloriouslegacy.ytdownloader.model.ToolsState
+import io.github.gloriouslegacy.ytdownloader.rules.Origin
+import io.github.gloriouslegacy.ytdownloader.rules.QueueInput
+import io.github.gloriouslegacy.ytdownloader.rules.SettingsError
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** 메인 화면 명령(app-plan D6: onAction 하나). */
+sealed interface MainAction {
+    data class InputChanged(
+        val text: String,
+    ) : MainAction
+
+    /** [붙여넣기](F3): 클립보드 텍스트를 입력창 끝에 줄로 덧붙인다. 비었거나 텍스트가 아니면 null — 아무것도 하지 않음. */
+    data class Paste(
+        val clip: String?,
+    ) : MainAction
+
+    data object AddToQueue : MainAction
+
+    /** 행 [건너뛰기]·[삭제]·[재시도], [전체 중지]·[재개]·[완료 항목 지우기](F5): QueueInput.Skip/Delete/Retry/StopAll/Resume/ClearDone. */
+    data class Command(
+        val input: QueueInput,
+    ) : MainAction
+
+    /** 도구 배너 [재시도](F1). */
+    data object RetryTools : MainAction
+
+    /** 로그 [복사](F7): 지금 로그 전체를 [MainMessage.CopyLog] 로 낸다. */
+    data object CopyLog : MainAction
+
+    /** 알림을 보낼 수 있는지(F10, NotifPermission.enabled). 화면이 다시 보일 때마다 보낸다. */
+    data class NotifPermissionChanged(
+        val enabled: Boolean,
+    ) : MainAction
+
+    /** 포맷·옵션(F3) — 바로 설정 다운로드 기본값으로 저장한다(F9). */
+    sealed interface Option : MainAction
+
+    data class SetFormat(
+        val format: Format,
+    ) : Option
+
+    data class SetSubs(
+        val on: Boolean,
+    ) : Option
+
+    data class SetSubsLang(
+        val text: String,
+    ) : Option
+
+    data class SetThumbnail(
+        val on: Boolean,
+    ) : Option
+
+    data class SetStructured(
+        val on: Boolean,
+    ) : Option
+
+    data class SetMaxN(
+        val text: String,
+    ) : Option
+
+    data class SetSingleOnly(
+        val on: Boolean,
+    ) : Option
+}
+
+/** 일회성 메시지(토스트·클립보드). 문구는 Composable 이 정한다. */
+sealed interface MainMessage {
+    data class CopyLog(
+        val text: String,
+    ) : MainMessage
+
+    /** R.string.toast_settings_save_failed. */
+    data object SettingsSaveFailed : MainMessage
+}
+
+/** 메인 화면(app-plan D6): 엔진 흐름 + [MainInputs] → [MainUiState.from], 명령은 [onAction] 하나. */
+class MainViewModel(
+    private val engine: Engine,
+) : ViewModel() {
+    private val inputs = MutableStateFlow(MainInputs(appUpdate = engine.appUpdate.latest.value))
+    private val messageFlow = MutableSharedFlow<MainMessage>(extraBufferCapacity = MESSAGE_BUFFER)
+    val messages: SharedFlow<MainMessage> = messageFlow.asSharedFlow()
+
+    val state: StateFlow<MainUiState> =
+        combine(engine.queue, engine.logs, engine.tools, engine.settings, inputs, MainUiState::from)
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                MainUiState.from(engine.queue.value, engine.logs.value, engine.tools.value, engine.settings.value, inputs.value),
+            )
+
+    init {
+        viewModelScope.launch { engine.appUpdate.latest.collect { u -> inputs.update { it.copy(appUpdate = u) } } }
+        viewModelScope.launch {
+            engine.events.filterIsInstance<QueueEvent.IntakeWarnings>().collect { e ->
+                if (e.origin == Origin.App) inputs.update { it.copy(warnings = e.warnings) }
+            }
+        }
+        // F1: 준비 중 → 준비됨으로 바뀌면 "준비 완료"를 3초 보인다.
+        viewModelScope.launch {
+            var prev: ToolsState? = null
+            engine.tools.collectLatest { cur ->
+                val flash = prev == ToolsState.Preparing && cur == ToolsState.Ready
+                prev = cur
+                inputs.update { it.copy(toolsReadyFlash = flash) }
+                if (flash) {
+                    delay(READY_FLASH_MS)
+                    inputs.update { it.copy(toolsReadyFlash = false) }
+                }
+            }
+        }
+    }
+
+    fun onAction(action: MainAction) {
+        when (action) {
+            is MainAction.InputChanged -> inputs.update { it.copy(urls = action.text) }
+            is MainAction.Paste -> paste(action.clip)
+            MainAction.AddToQueue -> addToQueue()
+            is MainAction.Command -> engine.command(action.input)
+            MainAction.RetryTools -> viewModelScope.launch { engine.prepareTools() }
+            MainAction.CopyLog -> messageFlow.tryEmit(MainMessage.CopyLog(engine.logs.value.joinToString("\n")))
+            is MainAction.NotifPermissionChanged -> inputs.update { it.copy(notifEnabled = action.enabled) }
+            is MainAction.Option -> onOption(action)
+        }
+    }
+
+    private fun paste(clip: String?) {
+        if (clip.isNullOrBlank()) return
+        inputs.update {
+            val head = it.urls.trimEnd('\n')
+            it.copy(urls = if (head.isBlank()) clip else "$head\n$clip")
+        }
+    }
+
+    // 추가된 줄은 지우고 남길 줄만 둔다(F3). 그 사이 사용자가 입력을 고쳤으면 고친 글자를 덮어쓰지 않는다.
+    private fun addToQueue() {
+        if (!state.value.canAdd) return
+        val text = inputs.value.urls
+        inputs.update { it.copy(warnings = emptyMap()) }
+        viewModelScope.launch {
+            val outcome = engine.enqueue(text, Origin.App)
+            inputs.update { if (it.urls == text) it.copy(urls = outcome.remaining.joinToString("\n")) else it }
+        }
+    }
+
+    // 칸 글자(자막 언어·최대 N)는 저장될 때까지 초안으로 두고, 저장되면 같은 글자일 때만 초안·오류를 지운다(저장은 Mutex 순서대로 끝난다).
+    private fun onOption(option: MainAction.Option) {
+        when (option) {
+            is MainAction.SetFormat -> save { it.copy(format = option.format) }
+            is MainAction.SetSubs -> save { it.copy(subsOn = option.on) }
+            is MainAction.SetThumbnail -> save { it.copy(thumbnail = option.on) }
+            is MainAction.SetStructured -> save { it.copy(structured = option.on) }
+            is MainAction.SetSingleOnly -> save { it.copy(singleOnly = option.on) }
+            is MainAction.SetSubsLang -> {
+                val err = SettingsError.SubsLangInvalid
+                inputs.update { it.copy(subsLangDraft = option.text, optionErrors = it.optionErrors - err) }
+                save({ if (it.subsLangDraft == option.text) it.copy(subsLangDraft = null, optionErrors = it.optionErrors - err) else it }) {
+                    it.copy(subsLang = option.text)
+                }
+            }
+            is MainAction.SetMaxN -> {
+                val err = SettingsError.MaxNOutOfRange
+                val n = option.text.toIntOrNull()
+                inputs.update {
+                    it.copy(maxNDraft = option.text, optionErrors = if (n == null) it.optionErrors + err else it.optionErrors - err)
+                }
+                if (n != null) {
+                    save({ if (it.maxNDraft == option.text) it.copy(maxNDraft = null, optionErrors = it.optionErrors - err) else it }) {
+                        it.copy(maxN = n)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun save(
+        onSaved: (MainInputs) -> MainInputs = { it },
+        transform: (Settings) -> Settings,
+    ) {
+        viewModelScope.launch {
+            when (val result = engine.updateSettings(transform)) {
+                SettingsUpdate.Saved -> inputs.update(onSaved)
+                is SettingsUpdate.Rejected -> inputs.update { it.copy(optionErrors = it.optionErrors + result.errors) }
+                is SettingsUpdate.Failed -> messageFlow.tryEmit(MainMessage.SettingsSaveFailed)
+            }
+        }
+    }
+
+    companion object {
+        val Factory: ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer {
+                    val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as App
+                    MainViewModel(app.container.engine)
+                }
+            }
+
+        private const val STOP_TIMEOUT_MS = 5_000L
+        private const val READY_FLASH_MS = 3_000L
+        private const val MESSAGE_BUFFER = 8
+    }
+}
