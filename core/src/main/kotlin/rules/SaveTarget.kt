@@ -18,6 +18,11 @@ data class SaveFolder(
     val playlist: String?,
 )
 
+private val SAFE_EXT = Regex("[a-z0-9]{1,10}")
+
+/** 외부 메타 확장자 정규화: 소문자, `[a-z0-9]` 1~10자만. 위반이면 null(경로 조각·NUL·과대 길이가 파일명에 들어가지 않게). */
+private fun safeExt(raw: String?): String? = raw?.lowercase()?.takeIf(SAFE_EXT::matches)
+
 /** D2·D3 저장 대상 규칙: 마커 + 항목 옵션 → 최종 이름·폴더·mime, "이미 있음" 후보, 재생목록 결과. */
 object SaveTarget {
     /** 재생목록 평면 항목처럼 코덱을 모를 때 AUDIO(원본) 판정 후보(D2). */
@@ -56,14 +61,17 @@ object SaveTarget {
         return expectedExts(options.format, entry).map { target(stem, it, options, folder) }
     }
 
-    /** 완성 파일(FILE 마커)의 저장 대상. 확장자를 알 수 없으면 null(엔진이 저장 실패로 처리). 제목·ID 가 모두 없으면 `_`. */
+    /**
+     * 완성 파일(FILE 마커)의 저장 대상. 확장자를 알 수 없거나 [safeExt] 위반이면 null(엔진이 저장 실패로 처리).
+     * 제목·ID 가 모두 없으면 `_`.
+     */
     fun target(
         file: RunMarker.File,
         options: ItemOptions,
         folder: SaveFolder,
     ): Target? {
         val pathExt = file.filepath?.substringAfterLast('/')?.substringAfterLast('.', "")
-        val ext = file.ext.orNull() ?: pathExt.orNull() ?: return null
+        val ext = safeExt(file.ext) ?: safeExt(pathExt) ?: return null
         return target(stem(file.title, file.id) ?: "_", ext, options, folder)
     }
 
@@ -92,7 +100,7 @@ object SaveTarget {
             Format.MP3 -> listOf("mp3")
             Format.FLAC -> listOf("flac")
             Format.AUDIO -> audioExt(entry.acodec)?.let(::listOf) ?: AUDIO_CANDIDATES
-            Format.BEST, Format.P1080, Format.P720, Format.P480 -> listOf(entry.ext.orNull() ?: "mp4")
+            Format.BEST, Format.P1080, Format.P720, Format.P480 -> listOf(safeExt(entry.ext) ?: "mp4")
         }
 
     private fun audioExt(acodec: String?): String? =

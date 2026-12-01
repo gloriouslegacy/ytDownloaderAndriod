@@ -122,6 +122,29 @@ class SaveTargetTest {
         assertNull(SaveTarget.target(RunMarker.File(id = "v1"), o, noFolder))
     }
 
+    // T6.2 외부 메타 ext 검증(c4_r2): 소문자 [a-z0-9] 1~10자만 — 위반이면 후보는 기본 mp4, FILE 은 null(저장 실패)
+    private val badExts = listOf("mp4/../../x", "../mp4", "a".repeat(4096), "", "mp4\u0000", "mp 4", "abcdefghijk")
+
+    @Test
+    fun candidateRejectsUnsafeEntryExt() {
+        fun name(ext: String?) = SaveTarget.candidates(single.copy(ext = ext), opts(Format.BEST), noFolder).single().name
+        badExts.forEach { assertEquals(it, "Lo-fi Mix [best].mp4", name(it)) }
+        assertEquals("Lo-fi Mix [best].mp4", name("MP4"))
+        assertEquals("Lo-fi Mix [best].abcdefghij", name("abcdefghij"))
+    }
+
+    @Test
+    fun fileTargetRejectsUnsafeExt() {
+        val o = opts(Format.BEST)
+        badExts.forEach {
+            assertNull(it, SaveTarget.target(RunMarker.File(id = "v1", ext = it), o, noFolder))
+            assertNull(it, SaveTarget.target(RunMarker.File(id = "v1", filepath = "/w/v1.$it"), o, noFolder))
+        }
+        assertEquals("v1 [best].mp4", SaveTarget.target(RunMarker.File(id = "v1", ext = "MP4"), o, noFolder)?.name)
+        val pathFallback = RunMarker.File(id = "v1", ext = "../x", filepath = "/w/v1.WEBM")
+        assertEquals("v1 [best].webm", SaveTarget.target(pathFallback, o, noFolder)?.name)
+    }
+
     // T6.7 재생목록 집계: 받은 것·건너뛴 것 합쳐 완료, 일부 실패 → Partial(failed, total=N)
     @Test
     fun playlistResult() {
