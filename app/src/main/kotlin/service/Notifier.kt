@@ -4,9 +4,12 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import io.github.gloriouslegacy.ytdownloader.MainActivity
 import io.github.gloriouslegacy.ytdownloader.R
 import io.github.gloriouslegacy.ytdownloader.engine.Engine
@@ -56,8 +59,34 @@ class Notifier(
         return scope.launch { engine.notifications.collect { post(it) } }
     }
 
-    /** DownloadService 의 startForeground 용 첫 진행 알림. */
-    fun initial(): Notification = progress(context.getString(R.string.notif_starting), null, 0)
+    /** DownloadService 가 포그라운드인지. 쓰기는 [lock] 안에서만. */
+    @Volatile
+    var foreground = false
+        private set
+    private val lock = Any()
+
+    /**
+     * DownloadService 의 포그라운드 진입(첫 진행 알림). 진행 알림 갱신과 같은 잠금 안에서 해 겹치지 않게 한다.
+     * 실패(FGS 시작 제한 ForegroundServiceStartNotAllowedException 등)는 Warn 후 false — 다운로드는 엔진에서 계속.
+     */
+    fun enterForeground(service: Service): Boolean =
+        synchronized(lock) {
+            try {
+                val initial = progress(context.getString(R.string.notif_starting), null, 0)
+                ServiceCompat.startForeground(service, PROGRESS_ID, initial, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                foreground = true
+            } catch (e: IllegalStateException) {
+                logger.log(LogLevel.Warn, "fgs.foreground", mapOf("ok" to false, "detail" to e.toString()))
+            }
+            foreground
+        }
+
+    /** 포그라운드 해제 + 진행 알림 제거. 이 뒤에 온 Progress 는 [post] 가 버린다. */
+    fun leaveForeground(service: Service) =
+        synchronized(lock) {
+            ServiceCompat.stopForeground(service, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            foreground = false
+        }
 
     private fun post(spec: NotificationSpec) {
         // 서비스가 멈춘 뒤 늦게 온 진행은 버린다(멈춘 서비스 id 로 [중지] 알림이 남지 않게)
@@ -70,7 +99,13 @@ class Notifier(
                 else -> resultIds.incrementAndGet()
             }
         try {
-            manager.notify(id, build(spec, id))
+            val notification = build(spec, id)
+            if (spec is NotificationSpec.Progress) {
+                // 포그라운드 전환과 같은 잠금에서 확인: 서비스 종료(알림 제거) 직후 진행 알림이 ongoing 으로 다시 올라가지 않게
+                synchronized(lock) { if (foreground) manager.notify(id, notification) else return }
+            } else {
+                manager.notify(id, notification)
+            }
             logger.log(LogLevel.Debug, "notify", mapOf("kind" to kind, "id" to id))
         } catch (e: SecurityException) {
             // 일부 기기는 권한 없을 때 버리지 않고 던진다 — 알림만 빠지고 다운로드는 계속(F10)
@@ -110,7 +145,7 @@ class Notifier(
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(mainIntent(PROGRESS_ID, null))
-            .addAction(0, context.getString(R.string.notif_stop), stopIntent())
+            .addAction(0, context.getString(R.string.notif_stop), stopIntent)
             .build()
 
     private fun result(
@@ -151,7 +186,7 @@ class Notifier(
         intent: Intent,
     ): PendingIntent = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    private fun stopIntent(): PendingIntent =
+    private val stopIntent: PendingIntent =
         PendingIntent.getService(
             context,
             0,
