@@ -54,6 +54,25 @@ object ToolSources {
             null
         }
 
+    /** F12 이 앱의 최신 정식 릴리스(GitHub API 는 draft·프리릴리스를 latest 로 주지 않는다). */
+    const val APP_LATEST_RELEASE = "https://api.github.com/repos/gloriouslegacy/ytDownloaderAndriod/releases/latest"
+
+    /** 이 앱 릴리스 목록 페이지. 응답의 html_url 이 이 레포 릴리스 태그 페이지가 아니면 이것을 연다. */
+    const val APP_RELEASES_PAGE = "https://github.com/gloriouslegacy/ytDownloaderAndriod/releases"
+
+    private val APP_RELEASE_TAG_PAGE = Regex(Regex.escape(APP_RELEASES_PAGE) + """/tag/[A-Za-z0-9][A-Za-z0-9._+-]*""")
+
+    /** 최신 릴리스 JSON 의 `html_url` 이 APP_RELEASES_PAGE 또는 그 `/tag/<태그>` 면 그 값, 아니면(외부 URL·없음·JSON 아님) APP_RELEASES_PAGE. */
+    fun appReleasePage(json: String): String {
+        val url =
+            try {
+                ((Json.parseToJsonElement(json) as? JsonObject)?.get("html_url") as? JsonPrimitive)?.contentOrNull
+            } catch (expected: SerializationException) {
+                null
+            }
+        return url?.takeIf { it == APP_RELEASES_PAGE || APP_RELEASE_TAG_PAGE.matches(it) } ?: APP_RELEASES_PAGE
+    }
+
     /** T1.4 APK 업데이트 뒤: F2 로 받은 yt-dlp 가 APK 것보다 새것일 때만 유지(D6, platform LibraryTools 가 판정에 쓴다). */
     fun keepUpdatedYtDlp(
         fromUpdate: Boolean,
