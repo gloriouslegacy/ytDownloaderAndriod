@@ -20,8 +20,10 @@ import io.github.gloriouslegacy.ytdownloader.model.ToolId
 import io.github.gloriouslegacy.ytdownloader.model.ToolsState
 import io.github.gloriouslegacy.ytdownloader.port.IoResult
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
+import io.github.gloriouslegacy.ytdownloader.port.Logger
 import io.github.gloriouslegacy.ytdownloader.port.Paths
 import io.github.gloriouslegacy.ytdownloader.port.Ports
+import io.github.gloriouslegacy.ytdownloader.port.TextStore
 import io.github.gloriouslegacy.ytdownloader.port.ToolPaths
 import io.github.gloriouslegacy.ytdownloader.rules.Origin
 import io.github.gloriouslegacy.ytdownloader.rules.QueueInput
@@ -37,9 +39,11 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Duration
@@ -64,11 +68,16 @@ class EngineTest {
         engineScope?.cancel()
     }
 
-    private fun TestScope.engine(): Engine {
-        val ports = Ports(runner, fakeTools, http, store, workDir, FakeMediaSaver(), VirtualClock(testScheduler, NOW), logger)
+    private fun TestScope.engine(
+        textStore: TextStore = store,
+        log: Logger = logger,
+        sameIo: Boolean = false,
+    ): Engine {
+        val ports = Ports(runner, fakeTools, http, textStore, workDir, FakeMediaSaver(), VirtualClock(testScheduler, NOW), log)
         // 엔진 코루틴은 테스트 스케줄러 위 별도 스코프(끝에 취소). io 는 항목 실행 문맥을 가리려고 같은 스케줄러의 다른 디스패처.
-        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job()).also { engineScope = it }
-        return Engine(ports, PATHS, "1.0.0", scope, StandardTestDispatcher(testScheduler))
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(dispatcher + Job()).also { engineScope = it }
+        return Engine(ports, PATHS, "1.0.0", scope, if (sameIo) dispatcher else StandardTestDispatcher(testScheduler))
     }
 
     private fun online() {
@@ -188,6 +197,57 @@ class EngineTest {
             val crash = logger.entries.single { it.event == "engine.crash" }
             assertEquals(LogLevel.Error, crash.level)
             assertEquals(1L, crash.fields["item"])
+        }
+
+    @Test
+    fun startTwiceRunsOnceAndReturnsSameJob() =
+        runTest {
+            val engine = engine()
+            val first = engine.start()
+            assertSame(first, engine.start())
+            advanceUntilIdle()
+            assertEquals(1, workDir.deleteAllCount)
+            assertEquals(1, logger.events().count { it == "settings.load" })
+        }
+
+    @Test
+    fun loadCrashStillLetsEnqueueProceed() =
+        runTest {
+            val broken =
+                object : TextStore by store {
+                    override suspend fun read(name: String): IoResult<String> = error("read bug")
+                }
+            runner.enqueue(ok(1))
+            val engine = engine(textStore = broken)
+            engine.start()
+            advanceUntilIdle()
+            assertEquals(1, withTimeout(10_000) { engine.enqueue("https://youtu.be/u1", Origin.App) }.added)
+            assertEquals(LogLevel.Error, logger.entries.first { it.event == "engine.crash" }.level)
+        }
+
+    @Test
+    fun workerCrashWithSameDispatcherDoesNotFailRunningItem() =
+        runTest {
+            // 효과 작업자에서 예외(DeletePartials 로그)가 나도, scope·io 가 같은 디스패처여도 진행 항목(2)을 실패로 돌리지 않는다.
+            val throwing =
+                object : Logger {
+                    override fun log(
+                        level: LogLevel,
+                        event: String,
+                        fields: Map<String, Any?>,
+                    ) = if (event == "workdir.delete") error("log bug") else logger.log(level, event, fields)
+                }
+            runner.enqueue(Script(hold = true), Script(hold = true))
+            val engine = engine(log = throwing, sameIo = true)
+            engine.start()
+            advanceUntilIdle()
+            engine.enqueue("https://youtu.be/u1\nhttps://youtu.be/u2", Origin.App)
+            advanceUntilIdle()
+            engine.command(QueueInput.Skip(ItemId(1)))
+            advanceUntilIdle()
+            assertTrue(engine.item(2).state is ItemState.Running)
+            assertTrue(logger.entries.none { it.event == "engine.crash" })
+            assertEquals(LogLevel.Error, logger.entries.single { it.event == "queue.crash" }.level)
         }
 
     @Test

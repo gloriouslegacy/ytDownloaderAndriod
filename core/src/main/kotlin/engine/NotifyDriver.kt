@@ -11,6 +11,7 @@ import io.github.gloriouslegacy.ytdownloader.rules.NotifyEvent
 import io.github.gloriouslegacy.ytdownloader.rules.NotifyState
 import io.github.gloriouslegacy.ytdownloader.rules.RunResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -51,12 +52,17 @@ class NotifyDriver(
 
     val specs: SharedFlow<NotificationSpec> = specFlow.asSharedFlow()
 
-    /** [events] 는 replay 가 없으므로 QueueEngine.begin 전에 부른다. 한 번만 부른다. */
+    /**
+     * [events] 는 replay 가 없으므로 QueueEngine.begin 전에 부른다. 한 번만 부른다.
+     * 돌아오기 전에 [events] 구독이 걸린다 — UNDISPATCHED 라 SharedFlow 구독 슬롯이 첫 중단 전에 잡히고, 받은 이벤트는 수집 코루틴으로 넘긴다.
+     */
     fun begin() {
+        val received = Channel<QueueEvent>()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { events.collect { received.send(it) } }
         scope.launch {
             merge(
                 queue.map { Signal.Queue },
-                events,
+                received.receiveAsFlow(),
                 trailing.receiveAsFlow().map { Signal.Trailing },
             ).collect { signal ->
                 when (signal) {

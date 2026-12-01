@@ -20,6 +20,7 @@ import io.github.gloriouslegacy.ytdownloader.rules.RunResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,8 +31,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import java.time.Duration
-import kotlin.coroutines.ContinuationInterceptor
 
 /**
  * :core 공개 진입점(0001 D6 수동 DI, 0003 D5·D6). 서비스·큐·알림을 조립하고 화면·서비스가 구독할 흐름과 명령을 낸다.
@@ -46,13 +47,13 @@ class Engine(
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    // 예상 밖 예외(버그)의 종단: 로그를 남기고, 항목 실행 코루틴(io 문맥)이 죽었으면 그 항목을 실패로 돌려 Running 에 멈추지 않게 한다.
+    // 예상 밖 예외(버그)의 종단: 로그를 남기고, 항목 실행 코루틴(이름 ITEM_RUN_NAME)이 죽었으면 그 항목을 실패로 돌려 Running 에 멈추지 않게 한다.
     private val crashHandler: CoroutineExceptionHandler =
         CoroutineExceptionHandler { context, e ->
             val running =
                 queueEngine.queue.value.items
                     .firstOrNull { it.state is ItemState.Running }
-                    ?.takeIf { context[ContinuationInterceptor] === io }
+                    ?.takeIf { context[CoroutineName]?.name == QueueEngine.ITEM_RUN_NAME }
             ports.logger.log(
                 LogLevel.Error,
                 "engine.crash",
@@ -65,7 +66,7 @@ class Engine(
                 ),
             )
             running?.let {
-                val failed = RunResult.Failed(FailureReason.Raw(CRASH_REASON), FailStage.Download)
+                val failed = RunResult.Failed(FailureReason.Raw(QueueEngine.CRASH_REASON), FailStage.Download)
                 queueEngine.post(QueueInput.RunFinished(it.id, it.attempt, failed))
             }
         }
@@ -103,13 +104,22 @@ class Engine(
     /**
      * 앱 시작 때 1회(0003 D6). 설정·기록 읽기 → 알림 구독(큐 이벤트보다 먼저) → 남은 작업 폴더 삭제·큐 시작(T10.5) → 도구 준비(F1)
      * → 준비되면 yt-dlp 자동 확인(F2, 첫 실행은 마지막 확인 시각이 없어 바로 확인). 엔진 스코프에서 돌아 호출자를 막지 않는다.
+     * 다시 불러도 한 번만 돌고 같은 Job 을 돌려준다.
      */
-    fun start(): Job =
+    fun start(): Job = startJob
+
+    private val startJob: Job by lazy {
         engineScope.launch {
             val started = ports.clock.now()
-            settingsService.load()
-            historyService.load()
-            loaded.complete(Unit)
+            // 읽기가 예상 밖 예외로 죽어도 crashHandler 가 로그를 남기고 기본값으로 계속한다 — enqueue 가 읽기·큐 시작을 영원히 기다리지 않게.
+            try {
+                supervisorScope {
+                    launch { settingsService.load() }.join()
+                    launch { historyService.load() }
+                }
+            } finally {
+                loaded.complete(Unit)
+            }
             notifyDriver.begin()
             queueEngine.begin()
             toolsService.prepare()
@@ -118,6 +128,7 @@ class Engine(
             // F12 AppUpdateCheck(별도 발주)는 여기서 autoCheck 와 병렬로 띄운다 — 실패해도 시작 흐름을 막지 않는다.
             if (tools.value == ToolsState.Ready) updater.autoCheck(queueEngine)
         }
+    }
 
     /** F3(App)·F4(Share). 옵션은 지금 설정의 스냅샷이고, 설정을 읽기 전이면 다 읽을 때까지 기다린다. */
     suspend fun enqueue(
@@ -160,9 +171,6 @@ class Engine(
 
     private companion object {
         const val STAGED_YTDLP = "yt-dlp.staged"
-
-        /** 예상 밖 예외로 끝난 항목의 사유(내부 정보는 로그에만). */
-        const val CRASH_REASON = "internal error"
     }
 }
 

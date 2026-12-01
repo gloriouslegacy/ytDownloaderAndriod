@@ -21,7 +21,10 @@ import io.github.gloriouslegacy.ytdownloader.model.NotificationSpec
 import io.github.gloriouslegacy.ytdownloader.model.Settings
 import io.github.gloriouslegacy.ytdownloader.model.Subs
 import io.github.gloriouslegacy.ytdownloader.port.Exit
+import io.github.gloriouslegacy.ytdownloader.port.IoResult
+import io.github.gloriouslegacy.ytdownloader.port.LogLevel
 import io.github.gloriouslegacy.ytdownloader.port.Ports
+import io.github.gloriouslegacy.ytdownloader.port.TextStore
 import io.github.gloriouslegacy.ytdownloader.port.ToolPaths
 import io.github.gloriouslegacy.ytdownloader.port.YtDlpRunner
 import io.github.gloriouslegacy.ytdownloader.rules.FailStage
@@ -56,6 +59,7 @@ class QueueEngineTest {
     private val store = FakeTextStore()
     private val media = FakeMediaSaver()
     private val events = mutableListOf<QueueEvent>()
+    private val logger = RecordingLogger()
     private lateinit var history: HistoryService
     private var engineScope: CoroutineScope? = null
     private val options = ItemOptions(Format.BEST, Subs(false, "ko"), thumbnail = false, structured = false, maxN = 5, singleOnly = false)
@@ -75,11 +79,13 @@ class QueueEngineTest {
         engineScope?.cancel()
     }
 
-    private suspend fun TestScope.started(runner: YtDlpRunner = this@QueueEngineTest.runner): QueueEngine {
+    private suspend fun TestScope.started(
+        runner: YtDlpRunner = this@QueueEngineTest.runner,
+        textStore: TextStore = store,
+    ): QueueEngine {
         val clock = VirtualClock(testScheduler)
-        val logger = RecordingLogger()
-        history = HistoryService(store, media, clock, logger)
-        val ports = Ports(runner, FakeTools(), FakeHttp(), store, workDir, media, clock, logger)
+        history = HistoryService(textStore, media, clock, logger)
+        val ports = Ports(runner, FakeTools(), FakeHttp(), textStore, workDir, media, clock, logger)
         // backgroundScope 작업은 advanceUntilIdle 이 기다리지 않으므로 테스트 스케줄러 위 별도 스코프(끝에 취소)에 띄운다.
         val dispatcher = StandardTestDispatcher(testScheduler)
         val scope = CoroutineScope(dispatcher + Job()).also { engineScope = it }
@@ -236,16 +242,51 @@ class QueueEngineTest {
             assertEquals(listOf<QueueEvent>(QueueEvent.ItemFinished(engine.item(1), failed)), events)
         }
 
-    /** 알림 구동을 엔진 스코프(같은 테스트 디스패처)에 붙이고 낸 알림을 모은다. */
+    /** 알림 구동을 엔진 스코프(같은 테스트 디스패처)에 붙이고 낸 알림을 모은다. begin 이 돌아오면 이벤트 구독이 걸려 있어야 한다(D5). */
     private fun TestScope.notifySpecs(engine: QueueEngine): List<NotificationSpec> {
         val specs = mutableListOf<NotificationSpec>()
         val clock = VirtualClock(testScheduler)
         val driver = NotifyDriver(engine.queue, engine.events, MutableStateFlow(Settings()), clock, RecordingLogger(), engineScope!!)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { driver.specs.toList(specs) }
         driver.begin()
-        runCurrent()
         return specs
     }
+
+    @Test
+    fun t10_1_itemFinishedRightAfterNotifyBeginIsNotMissed() =
+        runTest {
+            runner.enqueue(hold)
+            val engine = started()
+            engine.add(urls(1))
+            advanceUntilIdle()
+            // Engine.start 처럼 begin 직후 바로 이벤트가 나도(스케줄러를 돌리지 않음) 놓치지 않는다.
+            val specs = notifySpecs(engine)
+            engine.post(QueueInput.RunFinished(ItemId(1), 1, RunResult.Failed(FailureReason.LoginRequired, FailStage.Download)))
+            advanceUntilIdle()
+            val expected = listOf(NotificationSpec.Failed("https://youtu.be/u1"), NotificationSpec.Drained(0, 1))
+            assertEquals(expected, specs.filterNot { it is NotificationSpec.Progress })
+        }
+
+    @Test
+    fun effectCrashIsLoggedAndQueueKeepsRunning() =
+        runTest {
+            // 기록 저장(AddHistory 효과)이 예상 밖 예외를 던져도 작업자 루프가 살아 다음 추가·실행이 진행된다.
+            val broken =
+                object : TextStore by store {
+                    override suspend fun write(
+                        name: String,
+                        text: String,
+                    ): IoResult<Unit> = error("write bug")
+                }
+            runner.enqueue(ok(1, "A"), ok(2, "B"))
+            val engine = started(textStore = broken)
+            engine.add(urls(1))
+            advanceUntilIdle()
+            assertEquals(1, engine.add(urls(2)).added)
+            advanceUntilIdle()
+            assertTrue(engine.item(2).state is ItemState.Done)
+            assertEquals(2, logger.entries.count { it.event == "queue.crash" && it.level == LogLevel.Error })
+        }
 
     @Test
     fun t10_1_doneThenClearDoneInSameTickStillNotifiesDone() =
