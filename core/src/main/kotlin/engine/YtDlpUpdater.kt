@@ -2,19 +2,19 @@ package io.github.gloriouslegacy.ytdownloader.engine
 
 import io.github.gloriouslegacy.ytdownloader.model.ToolId
 import io.github.gloriouslegacy.ytdownloader.model.ToolsState
-import io.github.gloriouslegacy.ytdownloader.port.Clock
-import io.github.gloriouslegacy.ytdownloader.port.Http
 import io.github.gloriouslegacy.ytdownloader.port.IoError
 import io.github.gloriouslegacy.ytdownloader.port.IoResult
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
-import io.github.gloriouslegacy.ytdownloader.port.Logger
+import io.github.gloriouslegacy.ytdownloader.port.Ports
 import io.github.gloriouslegacy.ytdownloader.rules.ToolSources
 import io.github.gloriouslegacy.ytdownloader.rules.Versions
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -40,22 +40,29 @@ sealed interface UpdateResult {
     ) : UpdateResult
 }
 
-/** Network 확인·내려받기 실패 / BadRelease 릴리스 응답 해석 실패 / Install 교체 실패 / NeedsNewApp 같은 버전 검증 연속 실패(앱의 Python 이 낡음). */
-enum class UpdateFailure { Network, BadRelease, Install, NeedsNewApp }
+/**
+ * Network 확인·내려받기 실패 / BadRelease 릴리스 응답 해석 실패 / Checksum SHA2-256SUMS 항목 없음·형식 오류·해시 불일치 /
+ * Install 교체 실패 / NeedsNewApp 같은 버전 검증 연속 실패(앱의 Python 이 낡음).
+ */
+enum class UpdateFailure { Network, BadRelease, Checksum, Install, NeedsNewApp }
 
 /**
- * F2 yt-dlp 업데이트(D6): getJson → 버전 비교 → download(게이트 없이) → 게이트 → 교체 → 게이트 해제.
+ * F2 yt-dlp 업데이트(D6): getJson → 버전 비교 → SUMS·download·SHA-256 확인(게이트 없이) → 게이트 → 교체 → 게이트 해제.
  * 성공·최신일 때만 마지막 확인 시각을 저장한다. 디스패처는 호출자 코루틴 문맥을 따른다.
  */
 class YtDlpUpdater(
     private val tools: ToolsService,
-    private val http: Http,
+    /** http·clock·logger 와 받은 파일 해시(`Tools.sha256`)에 쓴다. 교체는 ToolsService 로만. */
+    ports: Ports,
     private val settings: SettingsService,
-    private val clock: Clock,
-    private val logger: Logger,
     /** 받은 yt-dlp 를 둘 앱 전용 폴더 안 경로(교체 전 staged). */
     private val staged: String,
 ) {
+    private val toolFiles = ports.tools
+    private val http = ports.http
+    private val clock = ports.clock
+    private val logger = ports.logger
+
     private class Outcome(
         val result: UpdateResult,
         val detail: String = "",
@@ -131,24 +138,47 @@ class YtDlpUpdater(
         return replace(gate, latest)
     }
 
-    /** 내려받기는 게이트 없이(받는 동안 큐 사용 가능), 교체만 게이트 안에서. */
+    /** 내려받기·해시 확인은 게이트 없이(받는 동안 큐 사용 가능), 교체만 게이트 안에서. */
     private suspend fun replace(
         gate: ToolGate,
         latest: String,
     ): Outcome {
-        val download = http.download(ToolSources.ytDlpDownload(latest), staged)
-        if (download is IoResult.Err) return Outcome(UpdateResult.Failed(UpdateFailure.Network), download.toString())
+        downloadVerified(latest)?.let { return it }
+        // shortcut: 거부·해시 실패 때 staged 파일을 지울 포트가 없어 남긴다(다음 내려받기가 덮어씀), 정리 포트가 생기면 여기서 지운다.
         if (!gate.start()) return Outcome(UpdateResult.Denied, "latest=$latest")
         val installed =
             try {
                 tools.installYtDlp(staged)
             } finally {
-                gate.end()
+                // 취소 중에도 게이트를 반드시 풀어 큐가 잠기지 않게 한다.
+                withContext(NonCancellable) { gate.end() }
             }
         return when (installed) {
             null -> Outcome(UpdateResult.NotReady)
             is IoResult.Ok -> Outcome(UpdateResult.Updated(installed.value)).also { failedTag = null }
             is IoResult.Err -> Outcome(UpdateResult.Failed(installFailure(latest, installed.error)), installed.toString())
+        }
+    }
+
+    /** 같은 릴리스 SHA2-256SUMS 의 `yt-dlp` 해시와 받은 파일 해시가 같을 때만 null(통과), 아니면 실패 결과. */
+    private suspend fun downloadVerified(latest: String): Outcome? {
+        val sums = http.getText(ToolSources.ytDlpSums(latest), ToolSources.SUMS_MAX_BYTES)
+        val expected =
+            (sums as? IoResult.Ok)?.let { ToolSources.sha256For(it.value, YTDLP_ASSET) }
+                ?: return Outcome(
+                    UpdateResult.Failed(if (sums is IoResult.Err) UpdateFailure.Network else UpdateFailure.Checksum),
+                    (sums as? IoResult.Err)?.let { "sums $it" } ?: "sums entry missing or malformed",
+                )
+        val download = http.download(ToolSources.ytDlpDownload(latest), staged)
+        if (download is IoResult.Err) return Outcome(UpdateResult.Failed(UpdateFailure.Network), download.toString())
+        return when (val actual = toolFiles.sha256(staged)) {
+            is IoResult.Err -> Outcome(UpdateResult.Failed(UpdateFailure.Install), "sha256 $actual")
+            is IoResult.Ok ->
+                if (actual.value.equals(expected, ignoreCase = true)) {
+                    null
+                } else {
+                    Outcome(UpdateResult.Failed(UpdateFailure.Checksum), "sha256 mismatch expected=$expected actual=${actual.value}")
+                }
         }
     }
 
@@ -166,5 +196,6 @@ class YtDlpUpdater(
 
     private companion object {
         const val NEEDS_APP_AFTER = 2
+        const val YTDLP_ASSET = "yt-dlp"
     }
 }
