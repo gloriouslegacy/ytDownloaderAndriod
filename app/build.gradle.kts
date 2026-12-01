@@ -68,7 +68,10 @@ android {
     // D14: youtubedl-android 는 네이티브 라이브러리 압축 해제가 필요(병합 매니페스트에 extractNativeLibs=true)
     packaging { jniLibs { useLegacyPackaging = true } }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     // D11·F11: ko/en 키 누락·초과를 빌드 실패로
     lint { error += setOf("MissingTranslation", "ExtraTranslation") }
@@ -90,7 +93,11 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.core.ktx)
 
     testImplementation(libs.junit4)
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
