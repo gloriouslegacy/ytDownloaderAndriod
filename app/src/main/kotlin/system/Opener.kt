@@ -18,7 +18,10 @@ const val TAB_HISTORY = "history"
 
 private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
 
-/** 기록 행·완료 알림을 탭했을 때 열 대상(F8·F10). 단일 완료는 파일, 재생목록(uri 없음)은 폴더, 실패는 없음. */
+/**
+ * 기록 행·완료 알림을 탭했을 때 열 대상(F8·F10). 단일 완료는 파일, uri 없는 완료는 폴더
+ * (재생목록 경로는 `/` 로 끝나 그대로, 단일 파일 경로는 부모 폴더), 실패는 없음.
+ */
 sealed interface OpenTarget {
     data class File(
         val uri: String,
@@ -31,7 +34,10 @@ sealed interface OpenTarget {
     data object None : OpenTarget
 
     companion object {
-        fun of(location: Location?): OpenTarget = if (location == null) None else location.uri?.let(::File) ?: Folder(location.path)
+        fun of(location: Location?): OpenTarget =
+            if (location == null) None else location.uri?.let(::File) ?: Folder(folderOf(location.path))
+
+        private fun folderOf(path: String): String = if (path.endsWith('/')) path else path.substringBeforeLast('/')
 
         fun of(entry: HistoryEntry): OpenTarget = if (entry.failure != null) None else of(entry.location)
     }
@@ -132,9 +138,19 @@ class Opener(
             logger.log(LogLevel.Debug, "open", mapOf("op" to op, "action" to action, "result" to "opened"))
             OpenResult.Opened
         } catch (e: ActivityNotFoundException) {
-            logger.log(LogLevel.Warn, "open", mapOf("op" to op, "action" to action, "result" to "noApp", "detail" to e.toString()))
-            OpenResult.NoApp
+            noApp(op, action, e)
+        } catch (e: SecurityException) {
+            noApp(op, action, e)
         }
+    }
+
+    private fun noApp(
+        op: String,
+        action: String,
+        e: RuntimeException,
+    ): OpenResult {
+        logger.log(LogLevel.Warn, "open", mapOf("op" to op, "action" to action, "result" to "noApp", "detail" to e.toString()))
+        return OpenResult.NoApp
     }
 
     private fun missing(action: String): OpenResult {

@@ -40,6 +40,6 @@ class OpenTargetTest {
     @Test
     fun doneWithoutUriOpensFolder() {
         val done = ItemState.Done(alreadyExists = true, location = Location("Music/ytDownloader/b.mp3", null))
-        assertEquals(OpenTarget.Folder("Music/ytDownloader/b.mp3"), OpenTarget.of(done.location))
+        assertEquals(OpenTarget.Folder("Music/ytDownloader"), OpenTarget.of(done.location))
     }
 }
