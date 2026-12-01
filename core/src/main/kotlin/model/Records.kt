@@ -30,8 +30,8 @@ data class HistoryEntry(
     val url: String,
     val format: Format,
     val finishedAt: Long,
-    val failure: FailureReason?,
-    val location: Location?,
+    val failure: FailureReason? = null,
+    val location: Location? = null,
 )
 
 enum class ToolId { YtDlp, Ffmpeg, Ffprobe, QuickJs }
