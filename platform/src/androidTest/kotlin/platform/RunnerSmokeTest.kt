@@ -10,7 +10,9 @@ import io.github.gloriouslegacy.ytdownloader.port.LogLevel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -53,6 +55,47 @@ class RunnerSmokeTest {
             val lines = mutableListOf<String>()
             assertEquals(Exit.Code(0), runner.run(VERSION_ARGS, "item-903-2") { synchronized(lines) { lines += it } })
             assertTrue(lines.isNotEmpty())
+        }
+
+    /** 끝난 run 에 늦게 온 cancel 은 도는 중인 다음 run(같은 uid 자식)을 죽이지 않는다. */
+    @Test
+    fun lateCancelOfFinishedRun_doesNotKillNextRun() =
+        runBlocking {
+            assertEquals(Exit.Code(0), runner.run(VERSION_ARGS, "item-904-1") {})
+            val work = File(ctx.noBackupFilesDir, "work/smoke-item-904-2").apply { deleteRecursively() }
+            val cmd = BASE + listOf("-f", "w", "-r", "30K", "-o", "$work/%(id)s.%(ext)s", "--", VIDEO_URL)
+            val next = async(Dispatchers.IO) { runner.run(cmd, "item-904-2-p1") {} }
+            val pythonSeen = waitUntil { children().any { it.contains("python") } }
+            runner.cancel("item-904-1")
+            delay(CHECK_AFTER_MS)
+            val alive = children()
+            runner.cancel("item-904-2-p1")
+            val exit = withTimeout(JOIN_MS) { next.await() }
+            val leftover = children()
+            work.deleteRecursively()
+            val fields = mapOf("run" to "item-904-2-p1", "alive" to alive, "leftover" to leftover, "exit" to exit)
+            logger.log(LogLevel.Info, "smoke_result", fields)
+            assertTrue("python not seen", pythonSeen)
+            assertTrue("next run killed by late cancel, alive=$alive", alive.any { it.contains("python") })
+            assertEquals(Exit.Cancelled, exit)
+            assertEquals("leftover", emptyList<String>(), leftover)
+        }
+
+    /** cancel 없이 호출자 코루틴만 취소해도 프로세스가 정리된다. */
+    @Test
+    fun scopeCancel_leavesNoChildren() =
+        runBlocking {
+            val work = File(ctx.noBackupFilesDir, "work/smoke-item-905-1").apply { deleteRecursively() }
+            val cmd = BASE + listOf("-f", "w", "-r", "30K", "-o", "$work/%(id)s.%(ext)s", "--", VIDEO_URL)
+            val job = launch(Dispatchers.IO) { runner.run(cmd, "item-905-1") {} }
+            val pythonSeen = waitUntil { children().any { it.contains("python") } }
+            val before = children()
+            withTimeout(JOIN_MS) { job.cancelAndJoin() }
+            val leftover = children()
+            work.deleteRecursively()
+            logger.log(LogLevel.Info, "smoke_result", mapOf("run" to "item-905-1", "before" to before, "leftover" to leftover))
+            assertTrue("python not seen", pythonSeen)
+            assertEquals("leftover", emptyList<String>(), leftover)
         }
 
     /** trigger 줄과 target 자식이 보이면 cancel → 취소 시작 4초 뒤 잔존 확인. */

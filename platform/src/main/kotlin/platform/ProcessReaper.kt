@@ -4,17 +4,19 @@ import android.os.Process
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
 import io.github.gloriouslegacy.ytdownloader.port.Logger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
 private const val SIGTERM = 15
 private const val TERM_GRACE_MS = 3_000L
 private const val KILL_SETTLE_MS = 500L
 private const val NANOS_PER_MS = 1_000_000L
-private val CHILD_NAME = Regex("python|ffmpeg|ffprobe|qjs")
+private val CHILD_NAME = Regex("^(lib)?(python|ffmpeg|ffprobe|qjs)")
 private val WS = Regex("\\s+")
 
 /** `/proc/<pid>/status` 에서 읽은 이름(comm)·상태 문자·실 uid. */
@@ -24,16 +26,24 @@ internal data class ProcStatus(
     val uid: Int,
 )
 
-/** status 줄에서 Name·State·Uid(첫 값 = 실 uid)를 읽는다. 셋 중 하나라도 없거나 깨졌으면 null. */
+/**
+ * status 줄에서 Name(첫 줄만)·State·Uid(첫 값 = 실 uid)를 읽는다. 셋 중 하나라도 없거나 깨졌으면 null.
+ * comm 에 개행을 넣어 줄을 위조해도 Name 바로 뒤에 붙으므로 State·Uid 는 Name 줄 이후 마지막 일치 줄(커널이 쓴 줄)을 쓴다.
+ */
 internal fun parseStatus(lines: List<String>): ProcStatus? {
-    fun value(key: String) = lines.firstOrNull { it.startsWith("$key:") }?.substringAfter(':')?.trim()
-    val name = value("Name")
+    fun field(
+        line: String?,
+        key: String,
+    ) = if (line != null && line.startsWith("$key:")) line.substringAfter(':').trim() else null
+
+    fun value(key: String) = field(lines.drop(1).lastOrNull { it.startsWith("$key:") }, key)
+    val name = field(lines.firstOrNull(), "Name")
     val state = value("State")?.firstOrNull()
     val uid = value("Uid")?.split(WS)?.firstOrNull()?.toIntOrNull()
     return if (name != null && state != null && uid != null) ProcStatus(name, state, uid) else null
 }
 
-/** 리퍼 대상: 주 프로세스가 아니고 같은 uid, 좀비·죽음(Z·X) 아님, 이름이 python·ffmpeg·ffprobe·qjs. */
+/** 리퍼 대상: 주 프로세스가 아니고 같은 uid, 좀비·죽음(Z·X) 아님, 이름이 (lib)python·ffmpeg·ffprobe·qjs 로 시작. */
 internal fun isReapTarget(
     pid: Int,
     status: ProcStatus,
@@ -53,18 +63,21 @@ internal class ProcessReaper(
     private val myUid: Int = Process.myUid(),
     private val signal: (pid: Int, sig: Int) -> Unit = Process::sendSignal,
 ) {
-    /** 대상을 정리하고 끝난 뒤에도 남은 프로세스 수를 반환한다. `/proc` 를 못 읽으면 IOException. */
+    /**
+     * 대상을 정리하고 끝난 뒤에도 남은 프로세스 수를 반환한다. `/proc` 를 못 읽으면 IOException.
+     * 호출자 코루틴이 취소돼도 SIGKILL 단계까지 마친다(NonCancellable).
+     */
     suspend fun reap(op: String): Int =
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO + NonCancellable) {
             val start = System.nanoTime()
             val targets = scan()
             var forced = emptyList<Int>()
             var leftover = emptyList<Int>()
             if (targets.isNotEmpty()) {
-                targets.forEach { signal(it, SIGTERM) }
+                targets.forEach { signalIfTarget(it, SIGTERM) }
                 delay(TERM_GRACE_MS)
                 forced = scan()
-                forced.forEach { signal(it, Process.SIGNAL_KILL) }
+                forced.forEach { signalIfTarget(it, Process.SIGNAL_KILL) }
                 if (forced.isNotEmpty()) delay(KILL_SETTLE_MS)
                 leftover = if (forced.isEmpty()) emptyList() else scan()
             }
@@ -85,15 +98,23 @@ internal class ProcessReaper(
     /** 대상 pid 목록. 스캔 중 끝난 프로세스는 status 가 사라지거나 못 읽힌다 — 대상 아님으로 본다. */
     internal fun scan(): List<Int> {
         val dirs = File(procRoot).listFiles() ?: throw IOException("cannot list $procRoot")
-        return dirs.mapNotNull { dir ->
-            val pid = dir.name.toIntOrNull() ?: return@mapNotNull null
-            val status =
-                try {
-                    parseStatus(Files.readAllLines(dir.toPath().resolve("status")))
-                } catch (expectedGone: IOException) {
-                    null // 복구: 스캔 사이에 끝난 프로세스는 대상 아님
-                }
-            pid.takeIf { status != null && isReapTarget(pid, status, myPid, myUid) }
-        }
+        return dirs.mapNotNull { dir -> dir.name.toIntOrNull()?.takeIf { isTarget(it) } }
+    }
+
+    /** 신호 직전에 status 를 다시 읽어 아직 대상(같은 이름 접두·uid)일 때만 보낸다 — 스캔 뒤 pid 재사용 대비. 보냈으면 true. */
+    internal fun signalIfTarget(
+        pid: Int,
+        sig: Int,
+    ): Boolean = isTarget(pid).also { if (it) signal(pid, sig) }
+
+    private fun isTarget(pid: Int): Boolean {
+        val status =
+            try {
+                // 비UTF8 comm 도 실패 없이 읽도록 ISO_8859_1(바이트 그대로)
+                parseStatus(Files.readAllLines(File(procRoot, "$pid/status").toPath(), StandardCharsets.ISO_8859_1))
+            } catch (expectedGone: IOException) {
+                null // 복구: 스캔 사이에 끝난 프로세스는 대상 아님
+            }
+        return status != null && isReapTarget(pid, status, myPid, myUid)
     }
 }
