@@ -37,7 +37,8 @@ object ProgressParser {
     private val playlistRe = Regex("""^\[download]\s+Downloading (?:item|video) (\d{1,6}) of (\d{1,6})\b""")
     private val postprocessRe =
         Regex(
-            """^\[(?:Merger|ExtractAudio|Embed\w*|Metadata|Fixup\w*|\w+Convertor|VideoRemuxer|ModifyChapters|SplitChapters|SponsorBlock|MoveFiles)]""",
+            """^\[(?:Merger|ExtractAudio|Embed\w*|Metadata|Fixup\w*|\w+Convertor|VideoRemuxer|""" +
+                """ModifyChapters|SplitChapters|SponsorBlock|MoveFiles)]""",
         )
     private val unitBytes =
         mapOf(

@@ -9,6 +9,17 @@ import kotlinx.serialization.json.jsonObject
 /** F9 저장 거부 코드. 문구는 :app(입력칸 아래). */
 enum class SettingsError { MaxNOutOfRange, SubsLangInvalid }
 
+/** settings.json·history.json 손상 원인 코드(F9·F8). 문구 아님. */
+enum class CorruptCause { TooLarge, InvalidJson, WrongShape }
+
+/** JSON 해석 실패(SerializationException·NumberFormatException 모두 IllegalArgumentException)를 값으로 돌려준다. 호출자가 손상·기본값으로 번역한다. */
+internal inline fun <T> decodingJson(block: () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (e: IllegalArgumentException) {
+        Result.failure(e)
+    }
+
 /** settings.json 읽기 결과(F9). */
 sealed interface SettingsLoad {
     val settings: Settings
@@ -24,7 +35,9 @@ sealed interface SettingsLoad {
     ) : SettingsLoad
 
     /** 파일 손상 → 전부 기본값, 호출자는 `settings.json.bak` 으로 백업해야 한다. */
-    data object Corrupt : SettingsLoad {
+    data class Corrupt(
+        val cause: CorruptCause,
+    ) : SettingsLoad {
         override val settings: Settings = Settings()
     }
 }
@@ -50,9 +63,9 @@ object SettingsRules {
 
     /** 키마다 따로 읽어 없거나 잘못된 키만 기본값으로 바꾼다. 모르는 키는 무시, schema 는 항상 현재 값. */
     fun parse(text: String): SettingsLoad {
-        val root =
-            (if (text.length > MAX_TEXT_CHARS) null else runCatchingDecode { json.parseToJsonElement(text) })
-                as? JsonObject ?: return SettingsLoad.Corrupt
+        if (text.length > MAX_TEXT_CHARS) return SettingsLoad.Corrupt(CorruptCause.TooLarge)
+        val element = decodingJson { json.parseToJsonElement(text) }.getOrElse { return SettingsLoad.Corrupt(CorruptCause.InvalidJson) }
+        val root = element as? JsonObject ?: return SettingsLoad.Corrupt(CorruptCause.WrongShape)
         val merged = defaults.toMutableMap()
         val defaulted = mutableSetOf<String>()
         for (key in defaults.keys - "schema") {
@@ -69,15 +82,7 @@ object SettingsRules {
     private fun accepts(
         key: String,
         value: JsonElement,
-    ): Boolean = runCatchingDecode { decode(JsonObject(defaults + (key to value))) }?.let { validate(it).isEmpty() } ?: false
+    ): Boolean = decodingJson { decode(JsonObject(defaults + (key to value))) }.map { validate(it).isEmpty() }.getOrDefault(false)
 
     private fun decode(obj: JsonObject): Settings = json.decodeFromJsonElement(Settings.serializer(), obj)
-
-    /** JSON 해석 실패(SerializationException·NumberFormatException 모두 IllegalArgumentException)는 손상·기본값으로 번역한다. */
-    private inline fun <T> runCatchingDecode(block: () -> T): T? =
-        try {
-            block()
-        } catch (e: IllegalArgumentException) {
-            null
-        }
 }

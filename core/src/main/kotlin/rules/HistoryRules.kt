@@ -25,7 +25,9 @@ sealed interface HistoryLoad {
     ) : HistoryLoad
 
     /** 파일 손상 → 빈 기록, 호출자는 `history.json.bak` 으로 백업해야 한다. */
-    data object Corrupt : HistoryLoad {
+    data class Corrupt(
+        val cause: CorruptCause,
+    ) : HistoryLoad {
         override val entries: List<HistoryEntry> = emptyList()
     }
 }
@@ -58,15 +60,13 @@ object HistoryRules {
     fun clear(): List<HistoryEntry> = emptyList()
 
     fun parse(text: String): HistoryLoad {
-        if (text.length > MAX_TEXT_CHARS) return HistoryLoad.Corrupt
-        return try {
-            val entries = json.decodeFromString(HistoryFile.serializer(), text).entries
-            // 최신(앞) 500개만, 같은 id 는 처음 것만.
-            HistoryLoad.Ok(entries.distinctBy { it.id }.take(MAX_ENTRIES))
-        } catch (e: IllegalArgumentException) {
-            // SerializationException·NumberFormatException 모두 여기로: 손상으로 번역한다.
-            HistoryLoad.Corrupt
-        }
+        if (text.length > MAX_TEXT_CHARS) return HistoryLoad.Corrupt(CorruptCause.TooLarge)
+        val element = decodingJson { json.parseToJsonElement(text) }.getOrElse { return HistoryLoad.Corrupt(CorruptCause.InvalidJson) }
+        val file =
+            decodingJson { json.decodeFromJsonElement(HistoryFile.serializer(), element) }
+                .getOrElse { return HistoryLoad.Corrupt(CorruptCause.WrongShape) }
+        // 최신(앞) 500개만, 같은 id 는 처음 것만.
+        return HistoryLoad.Ok(file.entries.distinctBy { it.id }.take(MAX_ENTRIES))
     }
 
     fun encode(entries: List<HistoryEntry>): String =

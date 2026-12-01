@@ -78,22 +78,23 @@ class HistoryRulesTest {
     fun corruptTextGivesEmptyHistoryAndBackup() {
         val inputs =
             listOf(
-                "",
-                "garbage",
-                "null",
-                "[]",
-                "{\"schema\":1,\"entries\":{}}",
-                "{\"schema\":1,\"entries\":[{\"id\":1}]}",
-                "{\"schema\":1,\"entries\":[",
-                HistoryRules.encode(listOf(ok(1))).replace("\"BEST\"", "\"WEBM\""),
-                "\u0000\u0000\u0000",
-                "{\u0001\"schema\":1}",
-                "\u001b[31m{}",
-                "[".repeat(1_000_000),
+                "" to CorruptCause.InvalidJson,
+                // kotlinx 는 따옴표 없는 단일 토큰을 원시값으로 읽는다 → 객체가 아니라서 WrongShape.
+                "garbage" to CorruptCause.WrongShape,
+                "null" to CorruptCause.WrongShape,
+                "[]" to CorruptCause.WrongShape,
+                "{\"schema\":1,\"entries\":{}}" to CorruptCause.WrongShape,
+                "{\"schema\":1,\"entries\":[{\"id\":1}]}" to CorruptCause.WrongShape,
+                "{\"schema\":1,\"entries\":[" to CorruptCause.InvalidJson,
+                HistoryRules.encode(listOf(ok(1))).replace("\"BEST\"", "\"WEBM\"") to CorruptCause.WrongShape,
+                "\u0000\u0000\u0000" to CorruptCause.InvalidJson,
+                "{\u0001\"schema\":1}" to CorruptCause.InvalidJson,
+                "\u001b[31m{}" to CorruptCause.InvalidJson,
+                "[".repeat(1_000_000) to CorruptCause.InvalidJson,
             )
-        for (text in inputs) {
+        for ((text, cause) in inputs) {
             val load = HistoryRules.parse(text)
-            assertEquals(text.take(30), HistoryLoad.Corrupt, load)
+            assertEquals(text.take(30), HistoryLoad.Corrupt(cause), load)
             assertEquals(emptyList<HistoryEntry>(), load.entries)
         }
     }
@@ -125,6 +126,6 @@ class HistoryRulesTest {
     @Test
     fun hugeValidJsonIsCorrupt() {
         val text = "{\"schema\":1,\"entries\":[],\"pad\":\"" + "a".repeat(10 * 1024 * 1024) + "\"}"
-        assertEquals(HistoryLoad.Corrupt, HistoryRules.parse(text))
+        assertEquals(HistoryLoad.Corrupt(CorruptCause.TooLarge), HistoryRules.parse(text))
     }
 }

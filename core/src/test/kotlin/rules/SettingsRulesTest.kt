@@ -109,20 +109,20 @@ class SettingsRulesTest {
     fun corruptTextGivesAllDefaultsAndBackup() {
         val inputs =
             listOf(
-                "",
-                "not json",
-                "[]",
-                "null",
-                "42",
-                "{\"maxN\":",
-                "\u0000\u0000\u0000",
-                "{\u0001\"maxN\":5}",
-                "\u001b[31m{}",
-                "[".repeat(60_000),
+                "" to CorruptCause.InvalidJson,
+                "not json" to CorruptCause.InvalidJson,
+                "[]" to CorruptCause.WrongShape,
+                "null" to CorruptCause.WrongShape,
+                "42" to CorruptCause.WrongShape,
+                "{\"maxN\":" to CorruptCause.InvalidJson,
+                "\u0000\u0000\u0000" to CorruptCause.InvalidJson,
+                "{\u0001\"maxN\":5}" to CorruptCause.InvalidJson,
+                "\u001b[31m{}" to CorruptCause.InvalidJson,
+                "[".repeat(60_000) to CorruptCause.InvalidJson,
             )
-        for (text in inputs) {
+        for ((text, cause) in inputs) {
             val load = SettingsRules.parse(text)
-            assertEquals(text.take(20), SettingsLoad.Corrupt, load)
+            assertEquals(text.take(20), SettingsLoad.Corrupt(cause), load)
             assertEquals(Settings(), load.settings)
         }
     }
@@ -130,6 +130,6 @@ class SettingsRulesTest {
     @Test
     fun hugeValidJsonIsCorrupt() {
         val text = "{\"maxN\":5,\"pad\":\"" + "a".repeat(10 * 1024 * 1024) + "\"}"
-        assertEquals(SettingsLoad.Corrupt, SettingsRules.parse(text))
+        assertEquals(SettingsLoad.Corrupt(CorruptCause.TooLarge), SettingsRules.parse(text))
     }
 }

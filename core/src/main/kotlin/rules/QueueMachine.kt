@@ -251,60 +251,60 @@ object QueueMachine {
         val failed = if (running == null) s else fail(s, running, FailureReason.SystemLimit, keepPartial = true, fx)
         return failed.copy(stopped = true)
     }
-
-    private fun toolGateStart(
-        s: QueueState,
-        fx: MutableList<QueueEffect>,
-    ): QueueState {
-        if (s.toolGate || s.activeCount() > 0) {
-            fx += QueueEffect.ToolGateDenied
-            return s
-        }
-        fx += QueueEffect.ToolGateGranted
-        return s.copy(toolGate = true)
-    }
-
-    private fun fail(
-        s: QueueState,
-        item: QueueItem,
-        reason: FailureReason,
-        keepPartial: Boolean,
-        fx: MutableList<QueueEffect>,
-    ): QueueState {
-        val failed = item.copy(state = ItemState.Failed(reason, keepPartial))
-        fx += if (keepPartial) QueueEffect.KeepPartials(item.id) else QueueEffect.DeletePartials(item.id)
-        fx += QueueEffect.AddHistory(failed)
-        return s.replace(failed).copy(failed = s.failed + 1)
-    }
-
-    private fun startNext(
-        s: QueueState,
-        fx: MutableList<QueueEffect>,
-    ): QueueState {
-        if (s.stopped || s.toolGate || s.running() != null) return s
-        val waiting = s.items.firstOrNull { it.state == ItemState.Waiting } ?: return s
-        val running = waiting.copy(state = ItemState.Running(progress = null, stage = Stage.Downloading, n = null, m = null))
-        fx += QueueEffect.StartRun(running)
-        return s.replace(running)
-    }
-
-    private fun drain(
-        before: QueueState,
-        after: QueueState,
-        fx: MutableList<QueueEffect>,
-    ): QueueState {
-        if (before.activeCount() == 0 || after.activeCount() > 0) return after
-        fx += QueueEffect.Drained(after.done, after.failed)
-        return after.copy(done = 0, failed = 0)
-    }
-
-    private fun QueueState.running() = items.firstOrNull { it.state is ItemState.Running }
-
-    private fun QueueState.find(id: ItemId) = items.firstOrNull { it.id == id }
-
-    private fun QueueState.activeCount() = items.count { !it.state.isEnded() }
-
-    private fun QueueState.replace(item: QueueItem) = copy(items = items.map { if (it.id == item.id) item else it })
-
-    private fun ItemState.isEnded() = this is ItemState.Done || this is ItemState.Failed || this == ItemState.Skipped
 }
+
+private fun toolGateStart(
+    s: QueueState,
+    fx: MutableList<QueueEffect>,
+): QueueState {
+    if (s.toolGate || s.activeCount() > 0) {
+        fx += QueueEffect.ToolGateDenied
+        return s
+    }
+    fx += QueueEffect.ToolGateGranted
+    return s.copy(toolGate = true)
+}
+
+private fun fail(
+    s: QueueState,
+    item: QueueItem,
+    reason: FailureReason,
+    keepPartial: Boolean,
+    fx: MutableList<QueueEffect>,
+): QueueState {
+    val failed = item.copy(state = ItemState.Failed(reason, keepPartial))
+    fx += if (keepPartial) QueueEffect.KeepPartials(item.id) else QueueEffect.DeletePartials(item.id)
+    fx += QueueEffect.AddHistory(failed)
+    return s.replace(failed).copy(failed = s.failed + 1)
+}
+
+private fun startNext(
+    s: QueueState,
+    fx: MutableList<QueueEffect>,
+): QueueState {
+    if (s.stopped || s.toolGate || s.running() != null) return s
+    val waiting = s.items.firstOrNull { it.state == ItemState.Waiting } ?: return s
+    val running = waiting.copy(state = ItemState.Running(progress = null, stage = Stage.Downloading, n = null, m = null))
+    fx += QueueEffect.StartRun(running)
+    return s.replace(running)
+}
+
+private fun drain(
+    before: QueueState,
+    after: QueueState,
+    fx: MutableList<QueueEffect>,
+): QueueState {
+    if (before.activeCount() == 0 || after.activeCount() > 0) return after
+    fx += QueueEffect.Drained(after.done, after.failed)
+    return after.copy(done = 0, failed = 0)
+}
+
+private fun QueueState.running() = items.firstOrNull { it.state is ItemState.Running }
+
+private fun QueueState.find(id: ItemId) = items.firstOrNull { it.id == id }
+
+private fun QueueState.activeCount() = items.count { !it.state.isEnded() }
+
+private fun QueueState.replace(item: QueueItem) = copy(items = items.map { if (it.id == item.id) item else it })
+
+private fun ItemState.isEnded() = this is ItemState.Done || this is ItemState.Failed || this == ItemState.Skipped
