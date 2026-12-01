@@ -1,17 +1,27 @@
 package io.github.gloriouslegacy.ytdownloader.engine
 
 import io.github.gloriouslegacy.ytdownloader.fakes.FakeHttp
+import io.github.gloriouslegacy.ytdownloader.fakes.FakeMediaSaver
+import io.github.gloriouslegacy.ytdownloader.fakes.FakeRunner
 import io.github.gloriouslegacy.ytdownloader.fakes.FakeTextStore
 import io.github.gloriouslegacy.ytdownloader.fakes.FakeTools
+import io.github.gloriouslegacy.ytdownloader.fakes.FakeWorkDir
 import io.github.gloriouslegacy.ytdownloader.fakes.FixedClock
 import io.github.gloriouslegacy.ytdownloader.fakes.RecordingLogger
 import io.github.gloriouslegacy.ytdownloader.model.ToolId
 import io.github.gloriouslegacy.ytdownloader.model.ToolsState
 import io.github.gloriouslegacy.ytdownloader.port.IoError
 import io.github.gloriouslegacy.ytdownloader.port.IoResult
+import io.github.gloriouslegacy.ytdownloader.port.Ports
+import io.github.gloriouslegacy.ytdownloader.port.Tools
 import io.github.gloriouslegacy.ytdownloader.rules.ToolSources
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,15 +33,18 @@ import java.time.Instant
 class YtDlpUpdaterTest {
     private val clock = FixedClock(Instant.parse("2026-12-01T00:00:00Z"))
     private val logger = RecordingLogger()
-    private val fakeTools = FakeTools(prepareResult = IoResult.Ok(ALL_TOOLS), installResult = IoResult.Ok(LATEST))
+    private val fakeTools =
+        FakeTools(prepareResult = IoResult.Ok(ALL_TOOLS), installResult = IoResult.Ok(LATEST), sha256Result = IoResult.Ok(HASH))
     private val http =
         FakeHttp(
             json = mutableMapOf(ToolSources.YTDLP_LATEST_RELEASE to IoResult.Ok("""{"tag_name":"$LATEST","name":"yt-dlp $LATEST"}""")),
             files = mutableMapOf(ToolSources.ytDlpDownload(LATEST) to IoResult.Ok(3_000_000L)),
+            text = mutableMapOf(ToolSources.ytDlpSums(LATEST) to IoResult.Ok(SUMS)),
         )
     private val tools = ToolsService(fakeTools, clock, logger)
     private val settings = SettingsService(FakeTextStore(), clock, logger)
-    private val updater = YtDlpUpdater(tools, http, settings, clock, logger, STAGED)
+    private val ports = Ports(FakeRunner(), fakeTools, http, FakeTextStore(), FakeWorkDir(), FakeMediaSaver(), clock, logger)
+    private val updater = YtDlpUpdater(tools, ports, settings, STAGED)
 
     private fun ready(test: suspend TestScope.() -> Unit) =
         runTest {
@@ -109,7 +122,7 @@ class YtDlpUpdaterTest {
 
             clock.advance(Duration.ofHours(2))
             assertEquals(UpdateResult.Updated(LATEST), updater.autoCheck(FakeGate()))
-            assertEquals(listOf(ToolSources.YTDLP_LATEST_RELEASE), http.requests)
+            assertEquals(listOf(ToolSources.YTDLP_LATEST_RELEASE, ToolSources.ytDlpSums(LATEST)), http.requests)
         }
 
     @Test
@@ -131,8 +144,103 @@ class YtDlpUpdaterTest {
             assertEquals(UpdateResult.Updated(LATEST), updater.autoCheck(FakeGate()))
         }
 
+    private fun assertKeptWithoutInstall(
+        expected: UpdateFailure,
+        gate: FakeGate,
+    ) {
+        assertTrue(fakeTools.installed.isEmpty())
+        assertTrue(gate.calls.isEmpty())
+        assertEquals("2026.10.01", ytDlp())
+        assertNull(lastCheck())
+        assertEquals(expected, logger.entries.last().fields["reason"])
+    }
+
+    @Test
+    fun t2_1_checksumMismatchKeepsExistingYtDlp() =
+        ready {
+            fakeTools.sha256Result = IoResult.Ok("f".repeat(64))
+            val gate = FakeGate()
+            assertEquals(UpdateResult.Failed(UpdateFailure.Checksum), updater.updateNow(gate))
+            assertEquals(listOf(ToolSources.ytDlpDownload(LATEST) to STAGED), http.downloads)
+            assertKeptWithoutInstall(UpdateFailure.Checksum, gate)
+        }
+
+    @Test
+    fun t2_1_missingSumsSkipsDownloadAndKeepsExisting() =
+        ready {
+            http.text.clear()
+            val gate = FakeGate()
+            assertEquals(UpdateResult.Failed(UpdateFailure.Network), updater.updateNow(gate))
+            assertTrue(http.downloads.isEmpty())
+            assertKeptWithoutInstall(UpdateFailure.Network, gate)
+        }
+
+    @Test
+    fun t2_1_sumsWithoutEntryOrMalformedKeepsExisting() =
+        ready {
+            for (bad in listOf("${"a".repeat(64)}  yt-dlp.exe", "$HASH  yt-dlp\nnot a sums line")) {
+                http.text[ToolSources.ytDlpSums(LATEST)] = IoResult.Ok(bad)
+                val gate = FakeGate()
+                assertEquals(UpdateResult.Failed(UpdateFailure.Checksum), updater.updateNow(gate))
+                assertKeptWithoutInstall(UpdateFailure.Checksum, gate)
+            }
+            assertTrue(http.downloads.isEmpty())
+        }
+
+    @Test
+    fun t2_1_hashErrorKeepsExisting() =
+        ready {
+            fakeTools.sha256Result = IoResult.Err(IoError.NotFound, "staged missing")
+            val gate = FakeGate()
+            assertEquals(UpdateResult.Failed(UpdateFailure.Install), updater.updateNow(gate))
+            assertKeptWithoutInstall(UpdateFailure.Install, gate)
+        }
+
+    @Test
+    fun sha256ForParsesSumsStrictly() {
+        assertEquals(HASH, ToolSources.sha256For(SUMS, "yt-dlp"))
+        assertEquals(HASH, ToolSources.sha256For("${HASH.uppercase()} *yt-dlp\r\n", "yt-dlp"))
+        assertNull(ToolSources.sha256For("$HASH yt-dlp", "yt-dlp")) // 구분자 한 칸만
+        assertNull(ToolSources.sha256For("${HASH.dropLast(1)}  yt-dlp", "yt-dlp"))
+        assertNull(ToolSources.sha256For("$HASH  yt-dlp\n${"b".repeat(64)}  yt-dlp", "yt-dlp"))
+        assertNull(ToolSources.sha256For(SUMS + "\n".repeat(ToolSources.SUMS_MAX_BYTES), "yt-dlp"))
+        assertNull(ToolSources.sha256For("", "yt-dlp"))
+    }
+
+    @Test
+    fun cancelDuringInstallStillEndsGate() =
+        runTest {
+            val hanging =
+                object : Tools by fakeTools {
+                    override suspend fun installYtDlp(staged: String): IoResult<String> = awaitCancellation()
+                }
+            val hangingTools = ToolsService(hanging, clock, logger).also { it.prepare() }
+            settings.load()
+            val gate = SuspendingEndGate()
+            val job = launch { YtDlpUpdater(hangingTools, ports, settings, STAGED).updateNow(gate) }
+            runCurrent()
+            assertEquals(listOf("start"), gate.calls)
+            job.cancelAndJoin()
+            assertEquals(listOf("start", "end"), gate.calls)
+            assertEquals(ToolsState.Ready, hangingTools.state.value)
+        }
+
+    /** end() 가 중단 지점을 지나는 게이트: 취소된 코루틴에서 NonCancellable 없이 부르면 "end" 를 기록하지 못한다. */
+    private class SuspendingEndGate : ToolGate {
+        val calls = mutableListOf<String>()
+
+        override suspend fun start(): Boolean = true.also { calls += "start" }
+
+        override suspend fun end() {
+            yield()
+            calls += "end"
+        }
+    }
+
     private companion object {
         const val LATEST = "2026.11.20"
         const val STAGED = "/files/yt-dlp.staged"
+        val HASH = "0123456789abcdef".repeat(4)
+        val SUMS = "${"a".repeat(64)}  yt-dlp.exe\n${HASH.uppercase()}  yt-dlp\n${"b".repeat(64)}  yt-dlp_linux\n"
     }
 }

@@ -13,6 +13,32 @@ object ToolSources {
     /** 그 태그의 zipimport `yt-dlp`(앱에 든 Python 으로 실행, D14 와 같은 판). */
     fun ytDlpDownload(tag: String): String = "https://github.com/yt-dlp/yt-dlp/releases/download/$tag/yt-dlp"
 
+    /** 같은 릴리스의 SHA-256 목록. */
+    fun ytDlpSums(tag: String): String = "https://github.com/yt-dlp/yt-dlp/releases/download/$tag/SHA2-256SUMS"
+
+    /** SUMS 파일 크기 상한(실제 목록은 2KiB 안팎). */
+    const val SUMS_MAX_BYTES = 64 * 1024
+
+    private val SUMS_LINE = Regex("""([0-9a-fA-F]{64}) [ *](.+)""")
+
+    /**
+     * `sha256sum` 형식 `<64hex>  <name>`(바이너리 표시 `*` 허용)에서 name 의 해시(소문자).
+     * 상한 초과·형식이 어긋난 줄이 하나라도 있음·항목 없음·서로 다른 해시가 둘 이상이면 null.
+     */
+    fun sha256For(
+        sums: String,
+        name: String,
+    ): String? {
+        if (sums.length > SUMS_MAX_BYTES) return null
+        val lines = sums.lines().map { it.trimEnd('\r') }.filter { it.isNotBlank() }
+        val parsed = lines.map { SUMS_LINE.matchEntire(it) ?: return null }
+        return parsed
+            .filter { it.groupValues[2] == name }
+            .map { it.groupValues[1].lowercase() }
+            .distinct()
+            .singleOrNull()
+    }
+
     /** 최신 릴리스 JSON 의 `tag_name`. JSON 이 아니거나 필드가 없으면 null. */
     fun latestTag(json: String): String? =
         try {

@@ -54,11 +54,20 @@ interface Tools {
     /** staged 파일을 검증 후 교체, 실패 시 기존 복원. Ok 값은 새 yt-dlp 버전. */
     suspend fun installYtDlp(staged: String): IoResult<String>
 
+    /** 파일의 SHA-256(소문자 hex 64자). 받은 실행 파일 무결성 확인용(F2). */
+    suspend fun sha256(path: String): IoResult<String>
+
     suspend fun reset(): IoResult<Unit>
 }
 
 interface Http {
     suspend fun getJson(url: String): IoResult<String>
+
+    /** 본문 텍스트(UTF-8). maxBytes 를 넘으면 더 읽지 않고 Err(Io). */
+    suspend fun getText(
+        url: String,
+        maxBytes: Int,
+    ): IoResult<String>
 
     /** Ok 값은 받은 바이트 수. */
     suspend fun download(

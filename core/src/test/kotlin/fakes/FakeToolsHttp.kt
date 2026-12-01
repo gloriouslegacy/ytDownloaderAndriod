@@ -12,6 +12,7 @@ class FakeTools(
     var versionsResult: IoResult<ToolVersions> = prepareResult,
     var installResult: IoResult<String> = IoResult.Ok(""),
     var resetResult: IoResult<Unit> = IoResult.Ok(Unit),
+    var sha256Result: IoResult<String> = IoResult.Ok(""),
 ) : Tools {
     var prepareCount = 0
         private set
@@ -25,13 +26,16 @@ class FakeTools(
 
     override suspend fun installYtDlp(staged: String): IoResult<String> = installResult.also { installed += staged }
 
+    override suspend fun sha256(path: String): IoResult<String> = sha256Result
+
     override suspend fun reset(): IoResult<Unit> = resetResult.also { resetCount++ }
 }
 
-/** Http 가짜: url → 응답 표. 표에 없는 url 은 Err(HttpStatus, "404"). */
+/** Http 가짜: url → 응답 표. 표에 없는 url 은 Err(HttpStatus, "404"). getJson·getText 는 requests 에 기록. */
 class FakeHttp(
     val json: MutableMap<String, IoResult<String>> = mutableMapOf(),
     val files: MutableMap<String, IoResult<Long>> = mutableMapOf(),
+    val text: MutableMap<String, IoResult<String>> = mutableMapOf(),
 ) : Http {
     val requests = mutableListOf<String>()
     val downloads = mutableListOf<Pair<String, String>>()
@@ -39,6 +43,14 @@ class FakeHttp(
     override suspend fun getJson(url: String): IoResult<String> {
         requests += url
         return json[url] ?: NOT_FOUND
+    }
+
+    override suspend fun getText(
+        url: String,
+        maxBytes: Int,
+    ): IoResult<String> {
+        requests += url
+        return text[url] ?: NOT_FOUND
     }
 
     override suspend fun download(
