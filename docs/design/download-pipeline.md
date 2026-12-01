@@ -160,3 +160,15 @@ F5(큐 실행·사유 매핑·이어받기·잔존 0)·F6(파일명·폴더·이
 | P6 | E6·P5 | platform `androidTest/EndToEndSmokeTest.kt` | 로드맵 단계 3 스모크 | 단일 영상 1개: 준비→다운로드→MediaStore→작업 폴더 비움 |
 
 병렬: {P0, C1, C3, C5, C6, P2, P3} 동시 → {C2, C4, E1, P1} → {E2, E5, P4} → {E3} → {E4, P5} → {E6} → {P6}. F12 `AppUpdateCheck` 는 이 문서 범위 밖(E6 와 같은 묶음에서 별도 1건).
+
+## 결과 (P0 스모크)
+- 환경(2026-12-01): emu36(AVD `od_api36` x86_64 API 36, `-no-window -no-audio`), `./gradlew :platform:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.gloriouslegacy.ytdownloader.platform.PipelineSmokeTest` 3회(1회차는 테스트 URL `BaW_jenozKc` 가 지금 unavailable 이라 교체), 마지막 2 tests / failures 0 — 2·3회차 판정 같음. 인자는 `YtDlpArgs.build(Probe|Entries, maxN=3)` 그대로, 마커는 `RunMarkers.parse`. yt-dlp 동봉 2025.11.12(`p0_bundled`)·공식 2026.11.23(`p1_official`, S9 방식 교체 후 복원) 각 1회. URL: 단일 `jNQXAC9IVRw`, 재생목록 `PLBB231211A4F62143`, 채널 `@jawed`, 2차 `[xxxxxxxxxxx(없는 영상), jNQXAC9IVRw, RlJy2Kt8Be0]`(AUDIO). 근거 로그 `/tmp/claude-1000/-home-noname-work-ytDownloaderAndriod/fe5cd953-0dda-4025-9418-b04da3e69d03/scratchpad/p0_emu36_logcat.txt`(태그 `ytd-smoke`, `smoke check=<n>` 줄 — scratchpad 라 재부팅 시 사라짐, 1회차 `…/p0_emu36_logcat_run1.txt`).
+- ① `--no-quiet` 진행·후처리 줄 **통과**(두 판 모두): `[download] NN%`·`[Merger]`·`[ExtractAudio]`·`[MoveFiles]` 줄이 마커와 함께 나옴.
+- ② `video:` 1줄 **다름(일부)**: 평면 항목은 항목마다 1줄 `_type=url`(3/3), 단일 영상도 1줄 — 그러나 단일의 `_type` 은 `"video"` 가 아니라 **필드 없음(null)**. → 고칠 곳: 단일/평면 구분을 `type == "url"` 여부로(DownloadJob·SaveTarget 쓰는 쪽), `RunMarkersTest`·`SaveTargetTest` 의 `_type: "video"` 고정값을 null 로. 덤: 단일 ENTRY 의 `url` 은 형식 1개일 때 googlevideo 재생 URL(약 1KB), 병합(`bv*+ba`)일 때 없음 — 단일 ENTRY.url 을 페이지 URL 로 쓰지 말 것.
+- ③ 단일 `video` 단계 `ext` 병합 뒤 mp4 **통과**: BEST `395+251` → ENTRY `ext=mp4, acodec=opus`. MP3 는 ENTRY `ext=webm`(후처리 전) — D2 대로 MP3·FLAC 는 고정 확장자로 판정해야 함(확인).
+- ④ `after_move` filepath·ext 최종값 **통과**: BEST `…/work/<id>/jNQXAC9IVRw.mp4`(병합 뒤, temp 아님, 실제 존재), MP3 `….mp3`, AUDIO `….opus`(ENTRY.acodec=opus → opus, D2 표와 일치).
+- ⑤ `%(.{…})j` 한 줄 **통과**: `YTD1` 로 시작하는 줄 전부(동봉 11·공식 12) `RunMarkers.parse` 성공, 이어진 조각 줄 없음.
+- ⑥ `--flat-playlist` 단일 영상 다운로드 **통과**: Probe 인자 그대로 종료 0·FILE 1개(약 12초, 공식판은 JS 챌린지 포함).
+- ⑦ 채널 루트 평면 항목(A4) **영상**: `@jawed` → `Downloading all uploads of the channel`, 항목 `_type=url`·`watch?v=` URL, `playlist_title="jawed - Videos"`. 채널 ENTRY 에는 `uploader`·`channel` 이 없고 `playlist_uploader`·`playlist_channel` 만 있음(D3 업로더 우선순위로 충족). [추정] 탭이 여러 개인 채널도 같은 "all uploads" 경로 — 미측정.
+- ⑧ 2차 `-i` 일부 실패 뒤 계속 **통과**: 첫 URL `ERROR: … This video is unavailable` 뒤 다음 URL 다운로드·FILE 출력. 공식판 FILE 2/2, 동봉판은 셋째 영상이 `HTTP Error 403`(형식 `251-20`, 동봉판 문제)로 FILE 1/2 — 계속 진행 자체는 같음. 일부 실패면 종료 코드≠0 이라 라이브러리 `execute` 가 `YoutubeDLException` 을 던짐(줄 콜백은 이미 전달됨) → P1 `LibraryYtDlpRunner` 는 예외를 `Exit.Code` 로 번역하고 받은 마커를 버리지 않아야 함.
+- 덤: 평면 실행 시간 재생목록 약 3.0초·채널 약 2.3~3.0초(D2 의 2~4초 [추정] 확인). `n_entries` 는 전체(29)가 아니라 `--playlist-end` 로 자른 수(3). 동봉판은 매 실행 `older than 90 days` 경고 4줄. D6 `--cache-dir` 효과는 이번에 재지 않음.
