@@ -1,0 +1,271 @@
+<!doctype html>
+<!--
+  ytDownloader Android 목업 — 메인(큐) 화면. 버리는 목업, 제품 코드가 참조하지 않는다.
+  근거: docs/spec/android-app.md F1 F3 F5 F7 F9 F10 F12 (문구는 명세 그대로), docs/requirements/android-app.md S1 S3 S5 S7 S8 S12.
+  오른쪽 "목업 제어" 패널과 테마 토글은 제품에 없다.
+  요소 id (F 번호별):
+  F1  banner-tools-preparing, banner-tools-failed, banner-tools-failed-reason, btn-tools-retry, banner-tools-ready
+  F12 banner-app-update, btn-open-release
+  F10 banner-notif-off, btn-notif-allow, notif-progress, notif-progress-title, notif-progress-more, notif-progress-bar, btn-notif-stop
+  F3  input-urls, btn-paste, format-chips, format-best, format-1080, format-720, format-480, format-mp3, format-audio, format-flac,
+      options-panel, opt-subs, opt-subs-lang, opt-thumb, opt-structured, opt-max-n, opt-max-n-error, opt-single, btn-add-queue, url-warning
+  F5  queue-summary, btn-stop-all, btn-resume, btn-clear-done, queue-list,
+      queue-row-running, btn-row-skip, queue-row-waiting, btn-row-delete, queue-row-done, queue-row-done-exists,
+      queue-row-skipped, btn-row-retry-skipped, queue-row-failed, row-failed-reason, btn-row-retry-failed
+      (행 id·행 버튼 id 는 행 종류별 대표 예시. 제품에선 행마다 반복되는 템플릿)
+  F7  row-progress-bar, row-progress-text, row-stage, row-playlist-count, log-panel, log-text, btn-log-copy
+  공통 btn-settings, nav-queue, nav-history
+  F9  메인 옵션(opt-*)은 설정 '다운로드 기본값'과 같은 값(settings.html set-*)
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ytDownloader 목업 · 메인</title>
+<style>
+:root{--page:#e9e5ee;--bg:#fef7ff;--sf:#f7f2fa;--sf2:#ece6f0;--sf3:#e6e0e9;--fg:#1d1b20;--fg2:#49454f;--ol:#cac4d0;--pr:#6750a4;--on-pr:#fff;--pc:#eaddff;--on-pc:#21005d;--err:#b3261e;--errc:#f9dedc;--on-errc:#410e0b;--ok:#1b6c2a;--okc:#c8f0cc;--warnc:#ffefc2;--on-warnc:#3d2e00;color-scheme:light}
+:root[data-theme=dark]{--page:#08070a;--bg:#141218;--sf:#1d1b20;--sf2:#211f26;--sf3:#2b2930;--fg:#e6e0e9;--fg2:#cac4d0;--ol:#49454f;--pr:#d0bcff;--on-pr:#381e72;--pc:#4f378b;--on-pc:#eaddff;--err:#f2b8b5;--errc:#8c1d18;--on-errc:#f9dedc;--ok:#8fd694;--okc:#1e4620;--warnc:#4d3a00;--on-warnc:#ffefc2;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Noto Sans KR",sans-serif}
+.wrap{display:flex;flex-wrap:wrap;gap:24px;justify-content:center;align-items:flex-start;padding:24px 16px}
+.col{display:flex;flex-direction:column;gap:16px;width:390px;max-width:100%}
+.phone{width:100%;height:820px;background:var(--bg);border-radius:32px;border:8px solid #111;overflow:hidden;display:flex;flex-direction:column;position:relative}
+.sbar{display:flex;justify-content:space-between;padding:6px 18px;font-size:12px;color:var(--fg2)}
+.appbar{display:flex;align-items:center;gap:4px;padding:4px 8px 4px 16px;min-height:56px}
+.appbar h1{font-size:20px;font-weight:500;margin:0;flex:1}
+.content{flex:1;overflow-y:auto;padding:0 16px 16px}
+.icon-btn{width:40px;height:40px;border-radius:20px;border:0;background:none;color:var(--fg2);font-size:20px;cursor:pointer;display:inline-grid;place-items:center;text-decoration:none}
+.btn{border:0;border-radius:20px;height:40px;padding:0 20px;font:500 14px system-ui,sans-serif;cursor:pointer;background:var(--pr);color:var(--on-pr);white-space:nowrap}
+.btn.tonal{background:var(--pc);color:var(--on-pc)}.btn.text{background:none;color:var(--pr);padding:0 10px}.btn.outline{background:none;color:var(--pr);border:1px solid var(--ol)}
+.btn.sm{height:32px;padding:0 12px;font-size:13px}.btn:disabled{opacity:.38;cursor:default}
+.banner{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;margin:0 0 8px;font-size:13px}
+.banner .t{flex:1;min-width:0}.banner .btn{color:inherit;background:none;border:1px solid currentColor}
+.b-info{background:var(--pc);color:var(--on-pc)}.b-err{background:var(--errc);color:var(--on-errc)}.b-ok{background:var(--okc);color:var(--ok)}.b-warn{background:var(--warnc);color:var(--on-warnc)}
+.bar{height:4px;border-radius:2px;background:var(--sf3);overflow:hidden;margin-top:6px}.bar>i{display:block;height:100%;background:var(--pr)}
+.bar.ind>i{width:30%;animation:ind 1.2s infinite linear}@keyframes ind{from{margin-left:-30%}to{margin-left:100%}}
+.sec{margin:12px 0 6px;font-size:13px;font-weight:600;color:var(--fg2)}
+.tf{width:100%;border:1px solid var(--ol);border-radius:4px;background:transparent;color:var(--fg);padding:10px 12px;font:inherit}
+textarea.tf{resize:vertical;min-height:76px;font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips .g{width:100%;font-size:12px;color:var(--fg2);margin-top:4px}
+.chip{border:1px solid var(--ol);border-radius:8px;height:32px;padding:0 12px;background:none;color:var(--fg);font:500 13px system-ui,sans-serif;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--pc);color:var(--on-pc);border-color:var(--pc)}
+details.panel{background:var(--sf);border-radius:12px;margin-top:10px}details.panel>summary{padding:10px 12px;cursor:pointer;font-weight:500}
+.panel .in{padding:0 12px 8px}
+.rs{display:flex;align-items:center;gap:12px;padding:6px 0}.rs .l{flex:1}.rs .tf{width:88px;padding:6px 8px}
+input.sw{appearance:none;width:48px;height:28px;border-radius:14px;background:var(--sf3);border:2px solid var(--ol);position:relative;cursor:pointer;flex:none;margin:0}
+input.sw::after{content:"";position:absolute;top:4px;left:4px;width:16px;height:16px;border-radius:50%;background:var(--fg2);transition:.15s}
+input.sw:checked{background:var(--pr);border-color:var(--pr)}input.sw:checked::after{left:22px;background:var(--on-pr)}input.sw:disabled,.tf:disabled{opacity:.38}
+.err-text{color:var(--err);font-size:12px}.warn-text{color:var(--err);font-size:12px;margin-top:6px}
+.addline{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+.qhead{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:16px 0 8px}.qhead .s{flex:1;font-weight:500;min-width:160px}
+.qrow{background:var(--sf);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.qrow .top{display:flex;gap:8px;align-items:flex-start}.qrow .ti{flex:1;min-width:0;font-weight:500;overflow-wrap:anywhere}
+.badge{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--pc);color:var(--on-pc);white-space:nowrap}
+.st{font-size:12px;color:var(--fg2);margin-top:2px}.st.fail{color:var(--err)}.st.ok{color:var(--ok)}
+.prog{display:flex;justify-content:space-between;font-size:12px;color:var(--fg2);margin-top:4px}
+details.log{background:var(--sf2);border-radius:12px;margin-top:12px}details.log>summary{padding:10px 12px;cursor:pointer;font-weight:500;display:flex;align-items:center}
+details.log pre{margin:0;padding:0 12px 12px;font-size:11px;max-height:160px;overflow:auto;white-space:pre-wrap;color:var(--fg2)}
+.nav{display:flex;background:var(--sf2);height:72px;flex:none}
+.nav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--fg2);text-decoration:none;font-size:12px}
+.nav .pill{width:56px;height:28px;border-radius:14px;display:grid;place-items:center;font-size:16px}.nav a.on{color:var(--fg);font-weight:600}.nav a.on .pill{background:var(--pc)}
+.mock{width:300px;max-width:100%;background:var(--sf);border:2px dashed var(--ol);border-radius:12px;padding:12px;font-size:13px}
+.mock h2{font-size:14px;margin:0 0 4px}.mock h3{font-size:12px;margin:12px 0 4px;color:var(--fg2)}.mock label{display:block;margin:3px 0}
+.example{background:var(--sf);border:2px dashed var(--ol);border-radius:12px;padding:12px}.example>.cap{font-size:12px;color:var(--fg2);margin-bottom:8px}
+.notif{background:var(--sf3);border-radius:16px;padding:12px}.notif .h{font-size:11px;color:var(--fg2)}.notif .tt{font-weight:500;margin-top:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="col">
+<div class="phone">
+  <div class="sbar"><span>9:41</span><span>▾ ◢ ▮</span></div>
+  <header class="appbar"><h1>ytDownloader</h1><a class="icon-btn" id="btn-settings" href="settings.html" title="설정">&#9881;&#xFE0E;</a></header>
+  <main class="content">
+    <!-- F1 도구 준비 배너 -->
+    <div class="banner b-info" id="banner-tools-preparing" hidden><div class="t">도구 준비 중…<div class="bar ind"><i></i></div></div></div>
+    <div class="banner b-err" id="banner-tools-failed" hidden><div class="t" id="banner-tools-failed-reason">도구를 준비하지 못했어요: 저장 공간이 부족해요</div><button class="btn sm" id="btn-tools-retry">재시도</button></div>
+    <div class="banner b-ok" id="banner-tools-ready" hidden><div class="t">준비 완료</div></div>
+    <!-- F12 새 버전 배너 -->
+    <div class="banner b-info" id="banner-app-update" hidden><div class="t">새 버전 v1.2.0 있음</div><button class="btn sm" id="btn-open-release">릴리스 페이지 열기</button></div>
+    <!-- F10 알림 권한 꺼짐 배너 -->
+    <div class="banner b-warn" id="banner-notif-off" hidden><div class="t">알림이 꺼져 있어요. 진행 상황을 상태바에서 보려면 허용해 주세요</div><button class="btn sm" id="btn-notif-allow">허용하기</button></div>
+
+    <!-- F3 URL 입력 -->
+    <div class="sec">URL</div>
+    <textarea class="tf" id="input-urls" placeholder="줄마다 URL 하나씩 입력해 주세요"></textarea>
+    <div class="addline" style="justify-content:flex-start;margin-top:6px"><button class="btn outline sm" id="btn-paste">붙여넣기</button></div>
+    <div class="sec">포맷</div>
+    <div class="chips" id="format-chips">
+      <span class="g">영상 (mp4)</span>
+      <button class="chip" id="format-best" data-fmt="best" aria-pressed="true">최고화질</button>
+      <button class="chip" id="format-1080" data-fmt="1080" aria-pressed="false">1080p</button>
+      <button class="chip" id="format-720" data-fmt="720" aria-pressed="false">720p</button>
+      <button class="chip" id="format-480" data-fmt="480" aria-pressed="false">480p</button>
+      <span class="g">음원</span>
+      <button class="chip" id="format-mp3" data-fmt="mp3" aria-pressed="false">mp3</button>
+      <button class="chip" id="format-audio" data-fmt="audio" aria-pressed="false">오디오 원본</button>
+      <button class="chip" id="format-flac" data-fmt="flac" aria-pressed="false">FLAC</button>
+    </div>
+    <details class="panel" id="options-panel">
+      <summary>옵션</summary>
+      <div class="in">
+        <div class="rs"><span class="l">자막</span><input type="checkbox" class="sw" id="opt-subs"></div>
+        <div class="rs"><span class="l">자막 언어</span><input class="tf" id="opt-subs-lang" value="ko"></div>
+        <div class="rs"><span class="l">썸네일</span><input type="checkbox" class="sw" id="opt-thumb"></div>
+        <div class="rs"><span class="l">구조화 폴더</span><input type="checkbox" class="sw" id="opt-structured"></div>
+        <div class="rs"><span class="l">재생목록·채널 최대 N개</span><input class="tf" id="opt-max-n" inputmode="numeric" value="5"></div>
+        <div class="err-text" id="opt-max-n-error" hidden>1~999 사이로 입력해 주세요</div>
+        <div class="rs"><span class="l">단일 영상만</span><input type="checkbox" class="sw" id="opt-single"></div>
+      </div>
+    </details>
+    <div class="warn-text" id="url-warning" hidden></div>
+    <div class="addline"><button class="btn" id="btn-add-queue" disabled>큐에 추가</button></div>
+
+    <!-- F5 큐 -->
+    <div class="qhead">
+      <span class="s" id="queue-summary">1개 대기 · 1개 진행 · 1개 실패</span>
+      <button class="btn text sm" id="btn-stop-all">전체 중지</button>
+      <button class="btn text sm" id="btn-resume" hidden>재개</button>
+      <button class="btn text sm" id="btn-clear-done">완료 항목 지우기</button>
+    </div>
+    <div id="queue-list">
+      <div class="qrow" id="queue-row-running" data-state="running" data-fmt="mp3" data-url="https://www.youtube.com/playlist?list=PLlofi">
+        <div class="top"><div class="ti">Lo-fi Mix 플레이리스트</div><span class="badge">mp3</span><button class="btn text sm" id="btn-row-skip">건너뛰기</button></div>
+        <div class="st"><span id="row-stage">다운로드 중</span> · <span id="row-playlist-count">2/5</span></div>
+        <div class="bar" id="row-progress-bar"><i style="width:42%"></i></div>
+        <div class="prog"><span id="row-progress-text">42% · 3.1MB/s · 남은 0:37</span></div>
+      </div>
+      <div class="qrow" id="queue-row-waiting" data-state="waiting" data-fmt="best" data-url="https://youtu.be/abc">
+        <div class="top"><div class="ti">https://youtu.be/abc</div><span class="badge">최고화질</span><button class="btn text sm" id="btn-row-delete" data-del>삭제</button></div>
+        <div class="st">대기</div>
+      </div>
+      <div class="qrow" id="queue-row-done" data-state="done">
+        <div class="top"><div class="ti">Lo-fi Mix</div><span class="badge">1080p</span></div>
+        <div class="st ok">완료</div>
+      </div>
+      <div class="qrow" id="queue-row-done-exists" data-state="done">
+        <div class="top"><div class="ti">Rainy Night Jazz</div><span class="badge">mp3</span></div>
+        <div class="st ok">완료 · 이미 있음</div>
+      </div>
+      <div class="qrow" id="queue-row-skipped" data-state="skipped">
+        <div class="top"><div class="ti">Morning Coffee Playlist</div><span class="badge">720p</span><button class="btn text sm" id="btn-row-retry-skipped">재시도</button></div>
+        <div class="st">건너뜀</div>
+      </div>
+      <div class="qrow" id="queue-row-failed" data-state="failed">
+        <div class="top"><div class="ti">https://youtu.be/gone123</div><span class="badge">FLAC</span><button class="btn text sm" id="btn-row-retry-failed">재시도</button></div>
+        <div class="st fail">실패 · <span id="row-failed-reason">영상을 볼 수 없음: Video unavailable</span></div>
+      </div>
+    </div>
+
+    <!-- F7 로그 -->
+    <details class="log" id="log-panel">
+      <summary><span style="flex:1">로그</span><button class="btn text sm" id="btn-log-copy">복사</button></summary>
+<pre id="log-text">[youtube:tab] PLlofi: Downloading webpage
+[download] Downloading item 2 of 5
+[youtube] abc: Downloading webpage
+[download]  42.0% of 50.00MiB at 3.10MiB/s ETA 00:37
+ERROR: [youtube] gone123: Video unavailable</pre>
+    </details>
+  </main>
+  <nav class="nav">
+    <a class="on" id="nav-queue" href="main.html"><span class="pill">&#9776;</span>큐</a>
+    <a id="nav-history" href="history.html"><span class="pill">&#9719;</span>기록</a>
+  </nav>
+</div>
+
+<!-- F10 상태바 진행 알림 예시 (앱 화면 밖) -->
+<div class="example">
+  <div class="cap">상태바 진행 알림 예시 (F10 ①, 앱 화면 밖에 뜸)</div>
+  <div class="notif" id="notif-progress">
+    <div class="h">&#8595; ytDownloader · 지금</div>
+    <div class="tt" id="notif-progress-title">다운로드 중 · Lo-fi Mix 플레이리스트 42%</div>
+    <div class="st" id="notif-progress-more">외 1개 대기</div>
+    <div class="bar" id="notif-progress-bar"><i style="width:42%"></i></div>
+    <div class="addline" style="justify-content:flex-start"><button class="btn text sm" id="btn-notif-stop">중지</button></div>
+  </div>
+</div>
+</div>
+
+<aside class="mock">
+  <h2>목업 제어 (제품에 없음)</h2>
+  <button class="btn tonal sm" id="mock-theme">라이트/다크 전환</button>
+  <h3>F1 도구 배너</h3>
+  <label><input type="radio" name="mk-tools" value="none" checked> 배너 없음 (준비됨)</label>
+  <label><input type="radio" name="mk-tools" value="preparing"> 도구 준비 중</label>
+  <label><input type="radio" name="mk-tools" value="failed"> 준비 실패 + [재시도]</label>
+  <label><input type="radio" name="mk-tools" value="ready"> 준비 완료 (3초 뒤 사라짐)</label>
+  <h3>F12 · F10 배너</h3>
+  <label><input type="checkbox" id="mk-update"> 새 버전 있음</label>
+  <label><input type="checkbox" id="mk-notif"> 알림 권한 꺼짐</label>
+  <h3>F3 경고 문구 보기</h3>
+  <label><input type="radio" name="mk-warn" value=""> 없음</label>
+  <label><input type="radio" name="mk-warn" value="URL 이 아닌 줄 1개는 추가하지 않았어요"> URL 아님</label>
+  <label><input type="radio" name="mk-warn" value="이미 큐에 있는 URL 1개는 건너뛰었어요"> 중복</label>
+  <label><input type="radio" name="mk-warn" value="한 번에 10,000줄까지 추가돼요. 나머지 3줄은 입력창에 남겼어요"> 10,000줄 초과</label>
+  <p class="st">입력창에 URL·"hello" 같은 줄을 넣고 [큐에 추가]를 눌러도 같은 규칙으로 동작해요. 음원 포맷을 고르면 자막이 꺼진 채 비활성돼요. [전체 중지]를 누르면 [재개]로 바뀌어요.</p>
+</aside>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const root=document.documentElement;
+root.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+$('mock-theme').onclick=()=>root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';
+const FMT={best:'최고화질','1080':'1080p','720':'720p','480':'480p',mp3:'mp3',audio:'오디오 원본',flac:'FLAC'};
+const AUDIO=['mp3','audio','flac'];
+let toolsReady=true,readyTimer;
+const curFmt=()=>document.querySelector('#format-chips [aria-pressed=true]').dataset.fmt;
+function refreshAdd(){$('btn-add-queue').disabled=!toolsReady||!$('input-urls').value.trim();}
+document.querySelectorAll('[name=mk-tools]').forEach(r=>r.onchange=()=>{
+  const v=r.value;clearTimeout(readyTimer);
+  ['preparing','failed','ready'].forEach(k=>$('banner-tools-'+k).hidden=v!==k);
+  toolsReady=v==='none'||v==='ready';refreshAdd();
+  if(v==='ready')readyTimer=setTimeout(()=>$('banner-tools-ready').hidden=true,3000);
+});
+$('mk-update').onchange=e=>$('banner-app-update').hidden=!e.target.checked;
+$('mk-notif').onchange=e=>$('banner-notif-off').hidden=!e.target.checked;
+document.querySelectorAll('[name=mk-warn]').forEach(r=>r.onchange=()=>{$('url-warning').textContent=r.value;$('url-warning').hidden=!r.value;});
+$('format-chips').onclick=e=>{
+  const c=e.target.closest('.chip');if(!c)return;
+  document.querySelectorAll('#format-chips .chip').forEach(x=>x.setAttribute('aria-pressed',x===c));
+  const audio=AUDIO.includes(c.dataset.fmt);
+  if(audio)$('opt-subs').checked=false;
+  $('opt-subs').disabled=$('opt-subs-lang').disabled=audio;
+};
+$('opt-max-n').oninput=e=>{const n=+e.target.value;$('opt-max-n-error').hidden=/^\d+$/.test(e.target.value)&&n>=1&&n<=999;};
+$('input-urls').oninput=refreshAdd;
+// 목업: 실제 클립보드 대신 예시 줄을 끝에 덧붙인다
+$('btn-paste').onclick=()=>{const t=$('input-urls');t.value=(t.value.trim()?t.value.replace(/\n*$/,'\n'):'')+'https://youtu.be/xyz123';refreshAdd();};
+const isUrl=l=>new TextEncoder().encode(l).length<=8192&&/^https?:\/\/[^\s\x00-\x1f\x7f]+$/i.test(l);
+function summary(){
+  const n=s=>document.querySelectorAll(`#queue-list [data-state=${s}]`).length;
+  $('queue-summary').textContent=`${n('waiting')}개 대기 · ${n('running')}개 진행 · ${n('failed')}개 실패`;
+}
+$('btn-add-queue').onclick=()=>{
+  const fmt=curFmt(),lines=$('input-urls').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const take=lines.slice(0,10000),rest=lines.slice(10000);
+  const seen=new Set([...document.querySelectorAll('#queue-list [data-url]')].filter(r=>/waiting|running/.test(r.dataset.state)&&r.dataset.fmt===fmt).map(r=>r.dataset.url));
+  const bad=[];let dup=0;
+  for(const l of take){
+    if(!isUrl(l)){bad.push(l);continue}
+    if(seen.has(l)){dup++;continue}
+    seen.add(l);
+    const d=document.createElement('div');d.className='qrow';d.dataset.state='waiting';d.dataset.fmt=fmt;d.dataset.url=l;
+    d.innerHTML=`<div class="top"><div class="ti"></div><span class="badge">${FMT[fmt]}</span><button class="btn text sm" data-del>삭제</button></div><div class="st">대기</div>`;
+    d.querySelector('.ti').textContent=l;$('queue-list').appendChild(d);
+  }
+  $('input-urls').value=[...bad,...rest].join('\n');
+  const w=[];
+  if(bad.length)w.push(`URL 이 아닌 줄 ${bad.length}개는 추가하지 않았어요`);
+  if(dup)w.push(`이미 큐에 있는 URL ${dup}개는 건너뛰었어요`);
+  if(rest.length)w.push(`한 번에 10,000줄까지 추가돼요. 나머지 ${rest.length}줄은 입력창에 남겼어요`);
+  $('url-warning').innerHTML=w.join('<br>');$('url-warning').hidden=!w.length;
+  refreshAdd();summary();
+};
+$('queue-list').onclick=e=>{if(e.target.matches('[data-del]')){e.target.closest('.qrow').remove();summary();}};
+$('btn-clear-done').onclick=()=>{document.querySelectorAll('#queue-list [data-state=done]').forEach(r=>r.remove());summary();};
+$('btn-stop-all').onclick=()=>{$('btn-stop-all').hidden=true;$('btn-resume').hidden=false;};
+$('btn-resume').onclick=()=>{$('btn-stop-all').hidden=false;$('btn-resume').hidden=true;};
+$('btn-log-copy').onclick=e=>{e.preventDefault();navigator.clipboard?.writeText($('log-text').textContent);};
+</script>
+</body>
+</html>

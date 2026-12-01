@@ -1,0 +1,143 @@
+<!doctype html>
+<!--
+  ytDownloader Android 목업 — 공유 바텀시트. 버리는 목업, 제품 코드가 참조하지 않는다.
+  근거: docs/spec/android-app.md F4 (F1 F2 F3 F5 F9 F10 연동, 문구는 명세 그대로), docs/requirements/android-app.md S4.
+  시트는 앱 메인 화면이 아니라 공유한 앱(흐린 가짜 동영상 앱) 위에 뜬다. 오른쪽 "목업 제어" 패널과 테마 토글은 제품에 없다.
+  요소 id (F 번호별):
+  F4  share-sheet, share-url-count, share-url-list, share-url-more, share-format-chips,
+      share-format-best, share-format-1080, share-format-720, share-format-480, share-format-mp3, share-format-audio, share-format-flac,
+      btn-share-cancel, btn-share-start, toast-share-added, toast-share-no-url, toast-share-dup
+  F1·F2 (도구 미준비·교체 중·실패 연동) share-tools-msg, btn-share-open-app
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ytDownloader 목업 · 공유 시트</title>
+<style>
+:root{--page:#e9e5ee;--bg:#fef7ff;--sf:#f7f2fa;--sf2:#ece6f0;--sf3:#e6e0e9;--fg:#1d1b20;--fg2:#49454f;--ol:#cac4d0;--pr:#6750a4;--on-pr:#fff;--pc:#eaddff;--on-pc:#21005d;--err:#b3261e;--errc:#f9dedc;--on-errc:#410e0b;--app:#f2f2f2;--app2:#d9d9d9;color-scheme:light}
+:root[data-theme=dark]{--page:#08070a;--bg:#141218;--sf:#1d1b20;--sf2:#211f26;--sf3:#2b2930;--fg:#e6e0e9;--fg2:#cac4d0;--ol:#49454f;--pr:#d0bcff;--on-pr:#381e72;--pc:#4f378b;--on-pc:#eaddff;--err:#f2b8b5;--errc:#8c1d18;--on-errc:#f9dedc;--app:#0f0f0f;--app2:#2a2a2a;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Noto Sans KR",sans-serif}
+.wrap{display:flex;flex-wrap:wrap;gap:24px;justify-content:center;align-items:flex-start;padding:24px 16px}
+.phone{width:390px;max-width:100%;height:820px;background:var(--app);border-radius:32px;border:8px solid #111;overflow:hidden;position:relative}
+.bgapp{position:absolute;inset:0;filter:blur(1.5px);color:var(--fg2)}
+.sbar{display:flex;justify-content:space-between;padding:6px 18px;font-size:12px}
+.video{aspect-ratio:16/9;max-width:100%;background:#000;display:grid;place-items:center}
+.video span{width:56px;height:40px;border-radius:12px;background:#c00;display:grid;place-items:center;color:#fff;font-size:18px}
+.ln{height:12px;border-radius:6px;background:var(--app2);margin:10px 16px}
+.thumbrow{display:flex;gap:10px;margin:14px 16px}.thumbrow i{width:120px;height:68px;border-radius:8px;background:var(--app2);flex:none}.thumbrow div{flex:1}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg);border-radius:28px 28px 0 0;padding:8px 20px 20px;max-height:85%;overflow-y:auto}
+.handle{width:32px;height:4px;border-radius:2px;background:var(--ol);margin:6px auto 14px}
+.sheet h2{font-size:20px;font-weight:500;margin:0}
+.muted{color:var(--fg2);font-size:12px}
+.urls{list-style:none;padding:0;margin:10px 0 4px}.urls li{background:var(--sf2);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;overflow-wrap:anywhere}
+.sec{margin:14px 0 6px;font-size:13px;font-weight:600;color:var(--fg2)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips .g{width:100%;font-size:12px;color:var(--fg2);margin-top:4px}
+.chip{border:1px solid var(--ol);border-radius:8px;height:32px;padding:0 12px;background:none;color:var(--fg);font:500 13px system-ui,sans-serif;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--pc);color:var(--on-pc);border-color:var(--pc)}
+.msg{background:var(--errc);color:var(--on-errc);border-radius:12px;padding:10px 12px;margin-top:14px;font-size:13px;display:flex;gap:8px;align-items:center}
+.msg.info{background:var(--pc);color:var(--on-pc)}.msg .t{flex:1}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.btn{border:0;border-radius:20px;height:40px;padding:0 20px;font:500 14px system-ui,sans-serif;cursor:pointer;background:var(--pr);color:var(--on-pr);white-space:nowrap}
+.btn.text{background:none;color:var(--pr);padding:0 12px}.btn.sm{height:32px;padding:0 12px;font-size:13px;background:none;color:inherit;border:1px solid currentColor}.btn:disabled{opacity:.38;cursor:default}
+.toast{position:absolute;left:50%;bottom:48px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:13px;max-width:90%}
+.mock{width:300px;max-width:100%;background:var(--sf);border:2px dashed var(--ol);border-radius:12px;padding:12px;font-size:13px}
+.mock h2{font-size:14px;margin:0 0 4px}.mock h3{font-size:12px;margin:12px 0 4px;color:var(--fg2)}.mock label{display:block;margin:3px 0}
+.mock .btn{background:var(--pc);color:var(--on-pc);height:32px;padding:0 12px;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="phone">
+  <!-- 공유한 다른 앱 (가짜, 흐림) -->
+  <div class="bgapp" aria-hidden="true">
+    <div class="sbar"><span>9:41</span><span>▾ ◢ ▮</span></div>
+    <div class="video"><span>&#9654;</span></div>
+    <div class="ln" style="width:80%;height:16px"></div><div class="ln" style="width:45%"></div>
+    <div class="thumbrow"><i></i><div><div class="ln" style="margin:4px 0"></div><div class="ln" style="margin:8px 0;width:60%"></div></div></div>
+    <div class="thumbrow"><i></i><div><div class="ln" style="margin:4px 0"></div><div class="ln" style="margin:8px 0;width:60%"></div></div></div>
+    <div class="thumbrow"><i></i><div><div class="ln" style="margin:4px 0"></div><div class="ln" style="margin:8px 0;width:60%"></div></div></div>
+  </div>
+  <div id="sheet-layer">
+    <div class="scrim" id="share-scrim"></div>
+    <section class="sheet" id="share-sheet" role="dialog" aria-label="ytDownloader 공유">
+      <div class="handle"></div>
+      <h2>ytDownloader</h2>
+      <div class="muted" id="share-url-count">URL 5개를 찾았어요</div>
+      <ul class="urls" id="share-url-list"></ul>
+      <div class="muted" id="share-url-more">외 2개</div>
+      <div class="sec">포맷</div>
+      <div class="chips" id="share-format-chips">
+        <span class="g">영상 (mp4)</span>
+        <button class="chip" id="share-format-best" aria-pressed="true">최고화질</button>
+        <button class="chip" id="share-format-1080" aria-pressed="false">1080p</button>
+        <button class="chip" id="share-format-720" aria-pressed="false">720p</button>
+        <button class="chip" id="share-format-480" aria-pressed="false">480p</button>
+        <span class="g">음원</span>
+        <button class="chip" id="share-format-mp3" aria-pressed="false">mp3</button>
+        <button class="chip" id="share-format-audio" aria-pressed="false">오디오 원본</button>
+        <button class="chip" id="share-format-flac" aria-pressed="false">FLAC</button>
+      </div>
+      <div class="msg" id="share-tools-msg" hidden><span class="t"></span><button class="btn sm" id="btn-share-open-app" hidden>앱 열기</button></div>
+      <div class="actions">
+        <button class="btn text" id="btn-share-cancel">취소</button>
+        <button class="btn" id="btn-share-start">시작</button>
+      </div>
+    </section>
+  </div>
+  <div class="toast" id="toast-share-added" hidden>5개를 큐에 넣었어요</div>
+  <div class="toast" id="toast-share-no-url" hidden>공유한 내용에 URL 이 없어요</div>
+  <div class="toast" id="toast-share-dup" hidden>이미 큐에 있는 URL 1개는 건너뛰었어요</div>
+</div>
+
+<aside class="mock">
+  <h2>목업 제어 (제품에 없음)</h2>
+  <button class="btn" id="mock-theme">라이트/다크 전환</button>
+  <h3>상태</h3>
+  <label><input type="radio" name="mk-state" value="normal" checked> 정상</label>
+  <label><input type="radio" name="mk-state" value="preparing"> 도구 준비 중·교체 중 ([시작] 비활성)</label>
+  <label><input type="radio" name="mk-state" value="failed"> 도구 준비 실패 ([앱 열기])</label>
+  <label><input type="radio" name="mk-state" value="no-url"> URL 없음 (시트 없이 토스트)</label>
+  <label><input type="radio" name="mk-state" value="dup"> 중복 (F3 문구 토스트)</label>
+  <h3>공유 텍스트</h3>
+  <label><input type="radio" name="mk-urls" value="5" checked> URL 5개 (3개 + "외 2개")</label>
+  <label><input type="radio" name="mk-urls" value="1"> URL 1개 ("https://youtu.be/abc?si=xyz")</label>
+  <p class="muted">정상 상태에서 [시작]을 누르면 토스트 "N개를 큐에 넣었어요"가 뜨고 시트가 닫혀요. [취소]·바깥 탭은 아무것도 추가하지 않고 닫아요.</p>
+</aside>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const root=document.documentElement;
+root.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+$('mock-theme').onclick=()=>root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';
+const URLS5=['https://youtu.be/abc?si=xyz','https://www.youtube.com/watch?v=def456','https://youtu.be/ghi789','https://youtu.be/jkl012','https://youtu.be/mno345'];
+const URLS1=['https://youtu.be/abc?si=xyz'];
+const TOASTS=['toast-share-added','toast-share-no-url','toast-share-dup'];
+const val=n=>document.querySelector(`[name=${n}]:checked`).value;
+function toast(id){TOASTS.forEach(t=>$(t).hidden=t!==id);}
+function render(){
+  const st=val('mk-state'),urls=val('mk-urls')==='1'?URLS1:URLS5;
+  toast(st==='no-url'?'toast-share-no-url':st==='dup'?'toast-share-dup':null);
+  $('sheet-layer').hidden=st==='no-url'||st==='dup';
+  $('share-url-count').textContent=`URL ${urls.length}개를 찾았어요`;
+  $('share-url-list').innerHTML='';
+  urls.slice(0,3).forEach(u=>{const li=document.createElement('li');li.textContent=u;$('share-url-list').appendChild(li);});
+  $('share-url-more').textContent=`외 ${urls.length-3}개`;$('share-url-more').hidden=urls.length<=3;
+  $('toast-share-added').textContent=`${urls.length}개를 큐에 넣었어요`;
+  const msg=$('share-tools-msg');
+  msg.hidden=!['preparing','failed'].includes(st);
+  msg.className='msg'+(st==='preparing'?' info':'');
+  msg.querySelector('.t').textContent=st==='preparing'?'도구를 준비하는 중이에요':'도구를 준비하지 못했어요. 앱을 열어 [재시도]를 눌러 주세요';
+  $('btn-share-open-app').hidden=st!=='failed';
+  $('btn-share-start').disabled=st!=='normal';
+}
+document.querySelectorAll('[name=mk-state],[name=mk-urls]').forEach(r=>r.onchange=render);
+$('share-format-chips').onclick=e=>{const c=e.target.closest('.chip');if(c)document.querySelectorAll('#share-format-chips .chip').forEach(x=>x.setAttribute('aria-pressed',x===c));};
+$('btn-share-start').onclick=()=>{$('sheet-layer').hidden=true;toast('toast-share-added');};
+$('btn-share-cancel').onclick=$('share-scrim').onclick=()=>$('sheet-layer').hidden=true;
+render();
+</script>
+</body>
+</html>

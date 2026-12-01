@@ -1,0 +1,138 @@
+<!doctype html>
+<!--
+  ytDownloader Android 목업 — 설정 화면. 버리는 목업, 제품 코드가 참조하지 않는다.
+  근거: docs/spec/android-app.md F9 F1 F2 F10 F12 (문구는 명세 그대로), docs/requirements/android-app.md S2 S10 S11 S12.
+  저장 폴더·언어·테마 설정은 명세에 없어 넣지 않는다(F11 은 기기 설정을 따름). 오른쪽 "목업 제어" 패널과 테마 토글은 제품에 없다.
+  요소 id (F 번호별):
+  F9  btn-settings-back, set-default-format, set-subs, set-subs-lang, set-subs-lang-error, set-thumb, set-structured,
+      set-max-n, set-max-n-error, set-single, set-notif, toast-settings-save-failed
+  F10 set-notif-perm-off, btn-set-notif-allow
+  F1  tool-ytdlp-version, tool-ffmpeg-version, tool-quickjs-version, btn-tool-reprepare, tool-reprepare-msg
+  F2  tool-ytdlp-checked, btn-tool-update, tool-update-msg
+  F12 app-version, btn-app-update-check, app-update-msg, btn-app-open-release
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ytDownloader 목업 · 설정</title>
+<style>
+:root{--page:#e9e5ee;--bg:#fef7ff;--sf:#f7f2fa;--sf2:#ece6f0;--sf3:#e6e0e9;--fg:#1d1b20;--fg2:#49454f;--ol:#cac4d0;--pr:#6750a4;--on-pr:#fff;--pc:#eaddff;--on-pc:#21005d;--err:#b3261e;--warnc:#ffefc2;--on-warnc:#3d2e00;color-scheme:light}
+:root[data-theme=dark]{--page:#08070a;--bg:#141218;--sf:#1d1b20;--sf2:#211f26;--sf3:#2b2930;--fg:#e6e0e9;--fg2:#cac4d0;--ol:#49454f;--pr:#d0bcff;--on-pr:#381e72;--pc:#4f378b;--on-pc:#eaddff;--err:#f2b8b5;--warnc:#4d3a00;--on-warnc:#ffefc2;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Noto Sans KR",sans-serif}
+.wrap{display:flex;flex-wrap:wrap;gap:24px;justify-content:center;align-items:flex-start;padding:24px 16px}
+.phone{width:390px;max-width:100%;height:820px;background:var(--bg);border-radius:32px;border:8px solid #111;overflow:hidden;display:flex;flex-direction:column;position:relative}
+.sbar{display:flex;justify-content:space-between;padding:6px 18px;font-size:12px;color:var(--fg2)}
+.appbar{display:flex;align-items:center;gap:4px;padding:4px 16px 4px 4px;min-height:56px}
+.appbar h1{font-size:20px;font-weight:500;margin:0;flex:1}
+.content{flex:1;overflow-y:auto;padding:0 16px 24px}
+.icon-btn{width:40px;height:40px;border-radius:20px;border:0;background:none;color:var(--fg);font-size:20px;cursor:pointer;display:inline-grid;place-items:center;text-decoration:none}
+.sec{margin:20px 0 4px;font-size:13px;font-weight:600;color:var(--pr)}
+.rs{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--sf3)}.rs .l{flex:1;min-width:0}
+.rs .sub{display:block;font-size:12px;color:var(--fg2)}
+.tf{border:1px solid var(--ol);border-radius:4px;background:transparent;color:var(--fg);padding:6px 8px;font:inherit;width:96px}
+select.tf{width:150px}
+input.sw{appearance:none;width:48px;height:28px;border-radius:14px;background:var(--sf3);border:2px solid var(--ol);position:relative;cursor:pointer;flex:none;margin:0}
+input.sw::after{content:"";position:absolute;top:4px;left:4px;width:16px;height:16px;border-radius:50%;background:var(--fg2);transition:.15s}
+input.sw:checked{background:var(--pr);border-color:var(--pr)}input.sw:checked::after{left:22px;background:var(--on-pr)}
+.err-text{color:var(--err);font-size:12px;padding:4px 0}
+.note{font-size:12px;color:var(--fg2);padding:4px 0}
+.banner{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;margin:8px 0;font-size:13px;background:var(--warnc);color:var(--on-warnc)}
+.banner .t{flex:1}
+.btn{border:0;border-radius:20px;height:40px;padding:0 20px;font:500 14px system-ui,sans-serif;cursor:pointer;background:var(--pc);color:var(--on-pc);white-space:nowrap}
+.btn.sm{height:32px;padding:0 12px;font-size:13px}.btn.line{background:none;color:inherit;border:1px solid currentColor}.btn:disabled{opacity:.38;cursor:default}
+.toast{position:absolute;left:50%;bottom:32px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:13px;max-width:90%}
+.mock{width:300px;max-width:100%;background:var(--sf);border:2px dashed var(--ol);border-radius:12px;padding:12px;font-size:13px}
+.mock h2{font-size:14px;margin:0 0 4px}.mock h3{font-size:12px;margin:12px 0 4px;color:var(--fg2)}.mock label{display:block;margin:3px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="phone">
+  <div class="sbar"><span>9:41</span><span>▾ ◢ ▮</span></div>
+  <header class="appbar"><a class="icon-btn" id="btn-settings-back" href="main.html" title="뒤로">&#8592;</a><h1>설정</h1></header>
+  <main class="content">
+    <!-- F9 다운로드 기본값 (메인 화면 옵션과 같은 값) -->
+    <div class="sec">다운로드 기본값</div>
+    <div class="rs"><span class="l">기본 포맷</span>
+      <select class="tf" id="set-default-format">
+        <option selected>최고화질 (mp4)</option><option>1080p (mp4)</option><option>720p (mp4)</option><option>480p (mp4)</option>
+        <option>mp3</option><option>오디오 원본</option><option>FLAC</option>
+      </select></div>
+    <div class="rs"><span class="l">자막</span><input type="checkbox" class="sw" id="set-subs"></div>
+    <div class="rs"><span class="l">자막 언어</span><input class="tf" id="set-subs-lang" value="ko"></div>
+    <div class="err-text" id="set-subs-lang-error" hidden>영문자·하이픈 2~10자로 입력해 주세요</div>
+    <div class="rs"><span class="l">썸네일</span><input type="checkbox" class="sw" id="set-thumb"></div>
+    <div class="rs"><span class="l">구조화 폴더</span><input type="checkbox" class="sw" id="set-structured"></div>
+    <div class="rs"><span class="l">재생목록·채널 최대 N개</span><input class="tf" id="set-max-n" inputmode="numeric" value="5"></div>
+    <div class="err-text" id="set-max-n-error" hidden>1~999 사이로 입력해 주세요</div>
+    <div class="rs"><span class="l">단일 영상만</span><input type="checkbox" class="sw" id="set-single"></div>
+
+    <!-- F9·F10 알림 -->
+    <div class="sec">알림</div>
+    <div class="rs"><span class="l">완료·실패 알림</span><input type="checkbox" class="sw" id="set-notif" checked></div>
+    <div class="banner" id="set-notif-perm-off" hidden><div class="t">알림이 꺼져 있어요. 진행 상황을 상태바에서 보려면 허용해 주세요</div><button class="btn sm line" id="btn-set-notif-allow">허용하기</button></div>
+
+    <!-- F1·F2 도구 -->
+    <div class="sec">도구</div>
+    <div class="rs"><span class="l">yt-dlp<span class="sub"><span id="tool-ytdlp-version">2026.11.20</span> · <span id="tool-ytdlp-checked">방금 확인</span></span></span><button class="btn sm" id="btn-tool-update">지금 업데이트</button></div>
+    <div class="note" id="tool-update-msg" hidden></div>
+    <div class="rs"><span class="l">ffmpeg<span class="sub" id="tool-ffmpeg-version">6.0</span></span></div>
+    <div class="rs"><span class="l">QuickJS<span class="sub" id="tool-quickjs-version">2025-09-13</span></span></div>
+    <div class="rs"><span class="l">도구 다시 준비</span><button class="btn sm" id="btn-tool-reprepare">도구 다시 준비</button></div>
+    <div class="note" id="tool-reprepare-msg" hidden>다운로드 중엔 다시 준비할 수 없어요</div>
+
+    <!-- F12 앱 정보 -->
+    <div class="sec">앱 정보</div>
+    <div class="rs"><span class="l">버전<span class="sub" id="app-version">1.0.0</span></span><button class="btn sm" id="btn-app-update-check">업데이트 확인</button></div>
+    <div class="note" id="app-update-msg" hidden></div>
+    <button class="btn sm" id="btn-app-open-release" hidden>릴리스 페이지 열기</button>
+  </main>
+  <div class="toast" id="toast-settings-save-failed" hidden>설정을 저장하지 못했어요</div>
+</div>
+
+<aside class="mock">
+  <h2>목업 제어 (제품에 없음)</h2>
+  <button class="btn sm" id="mock-theme">라이트/다크 전환</button>
+  <h3>F10 알림 권한</h3>
+  <label><input type="checkbox" id="mk-perm"> 알림 권한 꺼짐</label>
+  <h3>F2 yt-dlp 업데이트</h3>
+  <label><input type="radio" name="mk-tool" value="" checked> 기본</label>
+  <label><input type="radio" name="mk-tool" value="busy"> 큐에 진행·대기 항목 있음</label>
+  <label><input type="radio" name="mk-tool" value="최신 버전이에요"> 최신</label>
+  <label><input type="radio" name="mk-tool" value="업데이트하지 못했어요: 네트워크에 연결할 수 없어요"> 수동 업데이트 실패</label>
+  <label><input type="radio" name="mk-tool" value="yt-dlp 를 업데이트하려면 새 앱 버전이 필요해요"> 새 앱 버전 필요</label>
+  <h3>F1 도구 다시 준비</h3>
+  <label><input type="checkbox" id="mk-reprepare-busy"> 다운로드 중</label>
+  <h3>F12 업데이트 확인 결과</h3>
+  <label><input type="radio" name="mk-app" value="" checked> 없음</label>
+  <label><input type="radio" name="mk-app" value="최신 버전이에요"> 최신</label>
+  <label><input type="radio" name="mk-app" value="업데이트를 확인하지 못했어요"> 확인 실패</label>
+  <label><input type="radio" name="mk-app" value="새 버전 v1.2.0 있어요"> 새 버전 있음</label>
+  <p class="note">새 버전이 있으면 메인 화면 배너(F12)로 알려요.</p>
+  <h3>F9 저장</h3>
+  <button class="btn sm" id="mk-save-fail">저장 실패 토스트</button>
+  <p class="note">최대 N 에 0 이나 1000 을, 자막 언어에 한 글자를 넣으면 입력칸 아래 문구가 나와요.</p>
+</aside>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const root=document.documentElement;
+root.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+$('mock-theme').onclick=()=>root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';
+$('mk-perm').onchange=e=>$('set-notif-perm-off').hidden=!e.target.checked;
+function msg(id,text){$(id).textContent=text;$(id).hidden=!text;}
+document.querySelectorAll('[name=mk-tool]').forEach(r=>r.onchange=()=>{
+  const busy=r.value==='busy';
+  $('btn-tool-update').disabled=busy;
+  msg('tool-update-msg',busy?'다운로드 중엔 업데이트할 수 없어요':r.value);
+});
+$('mk-reprepare-busy').onchange=e=>{$('btn-tool-reprepare').disabled=e.target.checked;$('tool-reprepare-msg').hidden=!e.target.checked;};
+document.querySelectorAll('[name=mk-app]').forEach(r=>r.onchange=()=>{msg('app-update-msg',r.value);$('btn-app-open-release').hidden=!r.value.startsWith('새 버전');});
+$('set-max-n').oninput=e=>{const v=e.target.value;$('set-max-n-error').hidden=/^\d+$/.test(v)&&+v>=1&&+v<=999;};
+$('set-subs-lang').oninput=e=>$('set-subs-lang-error').hidden=/^[A-Za-z-]{2,10}$/.test(e.target.value);
+$('mk-save-fail').onclick=()=>{$('toast-settings-save-failed').hidden=false;setTimeout(()=>$('toast-settings-save-failed').hidden=true,2500);};
+</script>
+</body>
+</html>
