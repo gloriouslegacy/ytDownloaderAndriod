@@ -10,12 +10,21 @@ val abiCodes = mapOf("arm64-v8a" to 1, "x86_64" to 2)
 
 android {
     namespace = "io.github.gloriouslegacy.ytdownloader"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk =
+        libs.versions.compileSdk
+            .get()
+            .toInt()
 
     defaultConfig {
         applicationId = "io.github.gloriouslegacy.ytdownloader"
-        minSdk = libs.versions.minSdk.get().toInt()
-        targetSdk = libs.versions.targetSdk.get().toInt()
+        minSdk =
+            libs.versions.minSdk
+                .get()
+                .toInt()
+        targetSdk =
+            libs.versions.targetSdk
+                .get()
+                .toInt()
         versionCode = 1
         versionName = "0.1.0"
     }
@@ -34,6 +43,9 @@ android {
     packaging { jniLibs { useLegacyPackaging = true } }
 
     buildFeatures { compose = true }
+
+    // D11·F11: ko/en 키 누락·초과를 빌드 실패로
+    lint { error += setOf("MissingTranslation", "ExtraTranslation") }
 }
 
 androidComponents {
@@ -52,4 +64,7 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.androidx.activity.compose)
+
+    testImplementation(libs.junit4)
+    testImplementation(libs.kotlin.test)
 }

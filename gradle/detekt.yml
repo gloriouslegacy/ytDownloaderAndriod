@@ -1,0 +1,26 @@
+# D11 detekt 설정 — 기본 규칙(buildUponDefaultConfig) 위에 바뀐 것만 적는다
+complexity:
+  LongMethod:
+    threshold: 50 # D9 함수 50줄
+    ignoreAnnotated: ['Composable'] # D9 레이아웃 Composable 예외(80줄은 리뷰로)
+  LargeClass:
+    active: false
+
+naming:
+  InvalidPackageDeclaration:
+    # 소스 폴더는 패키지 루트 기준(폴더 생략 관례): core/src/main/kotlin/rules/X.kt → <root>.rules
+    rootPackage: 'io.github.gloriouslegacy.ytdownloader'
+
+style:
+  ForbiddenImport:
+    active: true
+    includes: ['**/core/src/**'] # :core 에만 — 파일·네트워크·프로세스는 포트 뒤로
+    imports:
+      - value: 'java.io.File'
+        reason: ':core 는 파일을 직접 쓰지 않는다(포트 뒤로)'
+      - value: 'java.nio.file.*'
+        reason: ':core 는 파일을 직접 쓰지 않는다(포트 뒤로)'
+      - value: 'java.net.*'
+        reason: ':core 는 네트워크를 직접 쓰지 않는다(포트 뒤로)'
+      - value: 'java.lang.ProcessBuilder'
+        reason: ':core 는 프로세스를 직접 쓰지 않는다(포트 뒤로)'
