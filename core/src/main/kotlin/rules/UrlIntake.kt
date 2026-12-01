@@ -23,14 +23,22 @@ object UrlIntake {
      * URL 아닌 줄은 남기고, 중복(같은 포맷으로 [active] 에 있거나 입력 안에서 반복)은 하나만 추가하고 지운다.
      * [active] 는 대기/진행 중 항목의 (URL, 포맷) 집합.
      */
-    fun parse(text: String, format: Format, active: Set<Pair<String, Format>>): IntakeResult {
+    fun parse(
+        text: String,
+        format: Format,
+        active: Set<Pair<String, Format>>,
+    ): IntakeResult {
         val urls = mutableListOf<String>()
         val remaining = mutableListOf<String>()
         val seen = HashSet<String>()
         var notUrl = 0
         var duplicate = 0
         var overLimit = 0
-        for ((i, line) in text.lineSequence().map(String::trim).filter(String::isNotEmpty).withIndex()) {
+        for ((i, line) in text
+            .lineSequence()
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .withIndex()) {
             when {
                 i >= MAX_LINES -> {
                     overLimit++
@@ -44,21 +52,23 @@ object UrlIntake {
                 else -> urls += line
             }
         }
-        val warnings = buildMap {
-            if (notUrl > 0) put(IntakeWarning.NotUrl, notUrl)
-            if (duplicate > 0) put(IntakeWarning.Duplicate, duplicate)
-            if (overLimit > 0) put(IntakeWarning.OverLimit, overLimit)
-        }
+        val warnings =
+            buildMap {
+                if (notUrl > 0) put(IntakeWarning.NotUrl, notUrl)
+                if (duplicate > 0) put(IntakeWarning.Duplicate, duplicate)
+                if (overLimit > 0) put(IntakeWarning.OverLimit, overLimit)
+            }
         return IntakeResult(urls, remaining, warnings)
     }
 
     /** 앞뒤 공백을 지운 한 줄(또는 토큰)이 URL 인지: http/https, [MAX_LINE_BYTES] 바이트 이하, 공백·제어문자 없음. */
     fun isUrl(line: String): Boolean {
-        val scheme = when {
-            line.startsWith("https://", ignoreCase = true) -> "https://"
-            line.startsWith("http://", ignoreCase = true) -> "http://"
-            else -> return false
-        }
+        val scheme =
+            when {
+                line.startsWith("https://", ignoreCase = true) -> "https://"
+                line.startsWith("http://", ignoreCase = true) -> "http://"
+                else -> return false
+            }
         return line.length > scheme.length &&
             line.none { it.isWhitespace() || it.isISOControl() } &&
             line.encodeToByteArray().size <= MAX_LINE_BYTES

@@ -53,17 +53,18 @@ class ProgressParserTest {
     // T7.2 이상한 줄 무시
     @Test
     fun oddLinesAreUnrelated() {
-        val odd = listOf(
-            "[youtube] abc: Downloading webpage",
-            "[download] Destination: a.webm",
-            "",
-            "\u0000\u001b[0m\u0007[download]  42.0% of 50.00MiB",
-            "[download]  142.0% of 50.00MiB at 3.10MiB/s ETA 00:37",
-            "[download] " + "9".repeat(1_000_000) + "% of 1MiB",
-            "[download] Downloading item 7 of 5",
-            "[download] Downloading item 99999999999 of 99999999999",
-            "x".repeat(1_000_000),
-        )
+        val odd =
+            listOf(
+                "[youtube] abc: Downloading webpage",
+                "[download] Destination: a.webm",
+                "",
+                "\u0000\u001b[0m\u0007[download]  42.0% of 50.00MiB",
+                "[download]  142.0% of 50.00MiB at 3.10MiB/s ETA 00:37",
+                "[download] " + "9".repeat(1_000_000) + "% of 1MiB",
+                "[download] Downloading item 7 of 5",
+                "[download] Downloading item 99999999999 of 99999999999",
+                "x".repeat(1_000_000),
+            )
         odd.forEach { assertEquals(it.take(40), LineInfo.Unrelated, ProgressParser.parseLine(it)) }
     }
 

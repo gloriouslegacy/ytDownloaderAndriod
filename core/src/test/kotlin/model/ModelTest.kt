@@ -34,7 +34,14 @@ class ModelTest {
         val json = Json { encodeDefaults = true }
         val s = Settings(format = Format.FLAC, maxN = 20, subsLang = "en-US", ytdlpLastCheck = 1_700_000_000_000)
         val text = json.encodeToString(Settings.serializer(), s)
-        assertEquals(1, json.parseToJsonElement(text).jsonObject.getValue("schema").jsonPrimitive.int)
+        assertEquals(
+            1,
+            json
+                .parseToJsonElement(text)
+                .jsonObject
+                .getValue("schema")
+                .jsonPrimitive.int,
+        )
         assertEquals(s, json.decodeFromString(Settings.serializer(), text))
     }
 

@@ -61,7 +61,8 @@ class FailureMapperTest {
 
     @Test
     fun playlistWithFailedEntriesIsPartial() {
-        val lines = listOf("ERROR: [youtube] a: Video unavailable", "[download] Downloading item 2 of 5", "ERROR: [youtube] c: Private video")
+        val lines =
+            listOf("ERROR: [youtube] a: Video unavailable", "[download] Downloading item 2 of 5", "ERROR: [youtube] c: Private video")
         assertEquals(FailureReason.Partial(failed = 2, total = 5), FailureMapper.map(lines, playlistTotal = 5))
         assertNull(FailureMapper.map(listOf("[download] Downloading item 1 of 5"), playlistTotal = 5))
     }

@@ -12,6 +12,14 @@ naming:
     rootPackage: 'io.github.gloriouslegacy.ytdownloader'
 
 style:
+  MaxLineLength:
+    maxLineLength: 140 # ktlint_official 과 같은 상한(두 검사가 서로 다른 줄을 요구하지 않게)
+  ReturnCount:
+    max: 3
+    excludeGuardClauses: true # 앞머리 조기 반환(가드)은 세지 않는다
+  MagicNumber:
+    ignorePropertyDeclaration: true # 이름 있는 프로퍼티(표·상수 묶음)는 그 이름이 뜻을 준다
+    ignoreCompanionObjectPropertyDeclaration: true # 기본값과 같음, 명시
   ForbiddenImport:
     active: true
     includes: ['**/core/src/**'] # :core 에만 — 파일·네트워크·프로세스는 포트 뒤로

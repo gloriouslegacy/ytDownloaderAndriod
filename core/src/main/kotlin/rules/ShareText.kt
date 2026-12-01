@@ -7,6 +7,9 @@ object ShareText {
     /** Char.isWhitespace 와 같은 판정(JVM: isWhitespace || isSpaceChar). */
     private val WHITESPACE = Regex("[\\p{javaWhitespace}\\p{javaSpaceChar}]+")
 
+    /** UTF-8 바이트 수가 1씩 늘어나는 코드 포인트 경계: 1 + (경계 이상인 개수) = 1~4바이트. */
+    private val utf8Steps = intArrayOf(0x80, 0x800, 0x10000)
+
     /**
      * 앞 [MAX_BYTES] UTF-8 바이트만 보고, 잘린 지점에 걸친 토큰은 버린다.
      * 공백·줄바꿈으로 나눈 토큰 중 F3 줄 규칙([UrlIntake.isUrl])을 통과한 것을 순서대로 낸다(중복 유지).
@@ -24,12 +27,7 @@ object ShareText {
         var i = 0
         while (i < text.length) {
             val cp = text.codePointAt(i)
-            bytes += when {
-                cp < 0x80 -> 1
-                cp < 0x800 -> 2
-                cp < 0x10000 -> 3
-                else -> 4
-            }
+            bytes += 1 + utf8Steps.count { cp >= it }
             if (bytes > MAX_BYTES) return i
             i += Character.charCount(cp)
         }

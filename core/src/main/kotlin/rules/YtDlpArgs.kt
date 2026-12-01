@@ -12,6 +12,10 @@ object YtDlpArgs {
     /** 로그에서 값(다음 인자)을 가릴 플래그. 비어 있음 — 쿠키 도입 시 채운다(D10). */
     private val SECRET_FLAGS: Set<String> = emptySet()
 
+    private const val HEIGHT_1080 = 1080
+    private const val HEIGHT_720 = 720
+    private const val HEIGHT_480 = 480
+
     fun build(
         url: String,
         options: ItemOptions,
@@ -35,19 +39,25 @@ object YtDlpArgs {
             addAll(listOf("--", url))
         }
 
-    fun maskForLog(args: List<String>): List<String> =
-        args.mapIndexed { i, a -> if (i > 0 && args[i - 1] in SECRET_FLAGS) "***" else a }
+    fun maskForLog(args: List<String>): List<String> = args.mapIndexed { i, a -> if (i > 0 && args[i - 1] in SECRET_FLAGS) "***" else a }
 
     private fun formatArgs(format: Format): List<String> =
         when (format) {
             Format.BEST -> listOf("-f", "bv*+ba/b", "--merge-output-format", "mp4")
-            Format.P1080 -> heightArgs(1080)
-            Format.P720 -> heightArgs(720)
-            Format.P480 -> heightArgs(480)
+            Format.P1080 -> heightArgs(HEIGHT_1080)
+            Format.P720 -> heightArgs(HEIGHT_720)
+            Format.P480 -> heightArgs(HEIGHT_480)
             Format.MP3 ->
                 listOf(
-                    "-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0",
-                    "--embed-thumbnail", "--embed-metadata",
+                    "-f",
+                    "ba/b",
+                    "-x",
+                    "--audio-format",
+                    "mp3",
+                    "--audio-quality",
+                    "0",
+                    "--embed-thumbnail",
+                    "--embed-metadata",
                 )
             Format.AUDIO -> listOf("-f", "ba/b", "-x")
             Format.FLAC -> listOf("-f", "ba/b", "-x", "--audio-format", "flac")

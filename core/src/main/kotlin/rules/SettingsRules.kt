@@ -13,10 +13,15 @@ enum class SettingsError { MaxNOutOfRange, SubsLangInvalid }
 sealed interface SettingsLoad {
     val settings: Settings
 
-    data class Ok(override val settings: Settings) : SettingsLoad
+    data class Ok(
+        override val settings: Settings,
+    ) : SettingsLoad
 
     /** defaulted: 없거나 형식·범위 밖이라 기본값으로 바꾼 키 이름. */
-    data class Partial(override val settings: Settings, val defaulted: Set<String>) : SettingsLoad
+    data class Partial(
+        override val settings: Settings,
+        val defaulted: Set<String>,
+    ) : SettingsLoad
 
     /** 파일 손상 → 전부 기본값, 호출자는 `settings.json.bak` 으로 백업해야 한다. */
     data object Corrupt : SettingsLoad {
@@ -27,17 +32,19 @@ sealed interface SettingsLoad {
 object SettingsRules {
     /** 이보다 긴 텍스트는 읽지 않고 손상으로 본다(거대 입력 방어). */
     const val MAX_TEXT_CHARS = 64 * 1024
+    private const val MAX_N_LIMIT = 999
     private val subsLang = Regex("[A-Za-z-]{2,10}")
-    private val json = Json {
-        encodeDefaults = true
-        ignoreUnknownKeys = true
-    }
+    private val json =
+        Json {
+            encodeDefaults = true
+            ignoreUnknownKeys = true
+        }
     private val defaults: JsonObject = json.encodeToJsonElement(Settings.serializer(), Settings()).jsonObject
 
     /** 빈 집합이면 저장 가능. */
     fun validate(s: Settings): Set<SettingsError> =
         buildSet {
-            if (s.maxN !in 1..999) add(SettingsError.MaxNOutOfRange)
+            if (s.maxN !in 1..MAX_N_LIMIT) add(SettingsError.MaxNOutOfRange)
             if (!subsLang.matches(s.subsLang)) add(SettingsError.SubsLangInvalid)
         }
 

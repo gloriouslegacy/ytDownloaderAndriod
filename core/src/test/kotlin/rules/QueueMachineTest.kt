@@ -123,12 +123,24 @@ class QueueMachineTest {
         val skipped = add(1).state.then(QueueInput.Skip(id1)).state
         val (rs, rfx) = skipped.then(QueueInput.Retry(id1))
         assertEquals(2, rs.items.single().attempt)
-        assertEquals(2, rfx.filterIsInstance<StartRun>().single().item.attempt)
+        assertEquals(
+            2,
+            rfx
+                .filterIsInstance<StartRun>()
+                .single()
+                .item.attempt,
+        )
     }
 
     @Test
     fun t5_4_staleResultFromEarlierAttemptIsIgnored() {
-        val retried = add(1).state.then(QueueInput.Skip(id1)).state.then(QueueInput.Retry(id1)).state
+        val retried =
+            add(1)
+                .state
+                .then(QueueInput.Skip(id1))
+                .state
+                .then(QueueInput.Retry(id1))
+                .state
         val (s, fx) = retried.then(failed(id1, FailStage.Download, attempt = 1))
         assertEquals(retried, s)
         assertTrue(fx.isEmpty())
@@ -153,9 +165,12 @@ class QueueMachineTest {
     @Test
     fun t5_6_clearDoneRemovesEndedRowsAndDeletesKeptPartials() {
         val s =
-            add(3).state
-                .then(failed(id1, FailStage.Download)).state
-                .then(failed(id2, FailStage.Convert)).state
+            add(3)
+                .state
+                .then(failed(id1, FailStage.Download))
+                .state
+                .then(failed(id2, FailStage.Convert))
+                .state
         val (c, fx) = s.then(QueueInput.ClearDone)
         assertEquals(listOf(id3), c.items.map { it.id })
         assertEquals(listOf(DeletePartials(id1)), fx)

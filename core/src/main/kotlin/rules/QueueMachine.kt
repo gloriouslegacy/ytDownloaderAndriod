@@ -14,13 +14,22 @@ enum class Origin { App, Share }
 /** 실패가 난 단계(F5). 다운로드 단계 실패만 부분 파일을 남겨 재시도 때 이어받는다. */
 enum class FailStage { Download, Convert, Save }
 
-data class NewItem(val url: String, val options: ItemOptions)
+data class NewItem(
+    val url: String,
+    val options: ItemOptions,
+)
 
 /** 항목 1개 실행 결과(engine/DownloadJob 이 만든다). */
 sealed interface RunResult {
-    data class Done(val alreadyExists: Boolean, val location: Location) : RunResult
+    data class Done(
+        val alreadyExists: Boolean,
+        val location: Location,
+    ) : RunResult
 
-    data class Failed(val reason: FailureReason, val stage: FailStage) : RunResult
+    data class Failed(
+        val reason: FailureReason,
+        val stage: FailStage,
+    ) : RunResult
 }
 
 /**
@@ -37,22 +46,35 @@ data class QueueState(
 )
 
 sealed interface QueueInput {
-    data class Enqueue(val items: List<NewItem>, val origin: Origin) : QueueInput
+    data class Enqueue(
+        val items: List<NewItem>,
+        val origin: Origin,
+    ) : QueueInput
 
-    data class Skip(val id: ItemId) : QueueInput
+    data class Skip(
+        val id: ItemId,
+    ) : QueueInput
 
     data object StopAll : QueueInput
 
     data object Resume : QueueInput
 
-    data class Retry(val id: ItemId) : QueueInput
+    data class Retry(
+        val id: ItemId,
+    ) : QueueInput
 
-    data class Delete(val id: ItemId) : QueueInput
+    data class Delete(
+        val id: ItemId,
+    ) : QueueInput
 
     data object ClearDone : QueueInput
 
     /** attempt 가 진행 중인 시도와 다르면(건너뛴 뒤 늦게 온 결과) 무시한다. */
-    data class RunFinished(val id: ItemId, val attempt: Int, val result: RunResult) : QueueInput
+    data class RunFinished(
+        val id: ItemId,
+        val attempt: Int,
+        val result: RunResult,
+    ) : QueueInput
 
     /** 포그라운드 서비스 시간 한도(F10). */
     data object SystemLimit : QueueInput
@@ -65,19 +87,32 @@ sealed interface QueueInput {
 
 /** engine/QueueEngine 이 목록 순서대로 실행한다. */
 sealed interface QueueEffect {
-    data class StartRun(val item: QueueItem) : QueueEffect
+    data class StartRun(
+        val item: QueueItem,
+    ) : QueueEffect
 
-    data class CancelRun(val id: ItemId) : QueueEffect
+    data class CancelRun(
+        val id: ItemId,
+    ) : QueueEffect
 
-    data class DeletePartials(val id: ItemId) : QueueEffect
+    data class DeletePartials(
+        val id: ItemId,
+    ) : QueueEffect
 
-    data class KeepPartials(val id: ItemId) : QueueEffect
+    data class KeepPartials(
+        val id: ItemId,
+    ) : QueueEffect
 
     /** 끝난 항목(완료·실패, 건너뜀 제외 — F8). */
-    data class AddHistory(val item: QueueItem) : QueueEffect
+    data class AddHistory(
+        val item: QueueItem,
+    ) : QueueEffect
 
     /** 대기·진행 항목이 0개가 됨(F10). done·failed 는 직전 Drained 이후 개수. */
-    data class Drained(val done: Int, val failed: Int) : QueueEffect
+    data class Drained(
+        val done: Int,
+        val failed: Int,
+    ) : QueueEffect
 
     /** 교체 중 추가 거부(F2). */
     data object EnqueueRejected : QueueEffect
@@ -87,11 +122,17 @@ sealed interface QueueEffect {
     data object ToolGateDenied : QueueEffect
 }
 
-data class Transition(val state: QueueState, val effects: List<QueueEffect>)
+data class Transition(
+    val state: QueueState,
+    val effects: List<QueueEffect>,
+)
 
 /** F5 큐 상태 머신(D6). 동시 진행 최대 1개, 중지·교체 중이 아니면 맨 앞 대기 항목을 자동 시작한다. */
 object QueueMachine {
-    fun apply(state: QueueState, input: QueueInput): Transition {
+    fun apply(
+        state: QueueState,
+        input: QueueInput,
+    ): Transition {
         val fx = mutableListOf<QueueEffect>()
         val next =
             when (input) {
@@ -176,7 +217,8 @@ object QueueMachine {
         fx: MutableList<QueueEffect>,
     ): QueueState {
         val (ended, kept) = s.items.partition { it.state.isEnded() }
-        ended.filter { (it.state as? ItemState.Failed)?.keepPartial == true }
+        ended
+            .filter { (it.state as? ItemState.Failed)?.keepPartial == true }
             .forEach { fx += QueueEffect.DeletePartials(it.id) }
         return s.copy(items = kept)
     }

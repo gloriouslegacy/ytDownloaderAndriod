@@ -8,7 +8,10 @@ object LogBuffer {
     const val MAX_LINES = 5_000
     const val MAX_LINE_CHARS = 2_000
 
-    fun append(lines: List<String>, line: String): List<String> {
+    fun append(
+        lines: List<String>,
+        line: String,
+    ): List<String> {
         val cut = if (line.length > MAX_LINE_CHARS) line.take(MAX_LINE_CHARS) + "…" else line
         return if (lines.size < MAX_LINES) lines + cut else lines.drop(lines.size - MAX_LINES + 1) + cut
     }

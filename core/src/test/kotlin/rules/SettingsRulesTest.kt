@@ -59,7 +59,14 @@ class SettingsRulesTest {
     @Test
     fun roundTripIsOkWithSchema1() {
         val text = SettingsRules.encode(full.copy(schema = 7))
-        assertEquals(1, Json.parseToJsonElement(text).jsonObject.getValue("schema").jsonPrimitive.int)
+        assertEquals(
+            1,
+            Json
+                .parseToJsonElement(text)
+                .jsonObject
+                .getValue("schema")
+                .jsonPrimitive.int,
+        )
         assertEquals(SettingsLoad.Ok(full), SettingsRules.parse(text))
     }
 

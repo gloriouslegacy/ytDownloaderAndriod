@@ -20,7 +20,9 @@ data class HistoryFile(
 sealed interface HistoryLoad {
     val entries: List<HistoryEntry>
 
-    data class Ok(override val entries: List<HistoryEntry>) : HistoryLoad
+    data class Ok(
+        override val entries: List<HistoryEntry>,
+    ) : HistoryLoad
 
     /** 파일 손상 → 빈 기록, 호출자는 `history.json.bak` 으로 백업해야 한다. */
     data object Corrupt : HistoryLoad {
@@ -36,10 +38,11 @@ object HistoryRules {
 
     /** 저장할 때 실패 원문(Raw.text·Unavailable.raw)을 이만큼만 남긴다(500개가 MAX_TEXT_CHARS 안에 들도록). */
     const val MAX_RAW_CHARS = 1_000
-    private val json = Json {
-        encodeDefaults = true
-        ignoreUnknownKeys = true
-    }
+    private val json =
+        Json {
+            encodeDefaults = true
+            ignoreUnknownKeys = true
+        }
 
     /** 새 항목을 맨 위에 넣고 500개를 넘으면 가장 오래된 것부터 버린다. */
     fun push(

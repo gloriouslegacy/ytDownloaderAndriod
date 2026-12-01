@@ -37,8 +37,15 @@ class YtDlpArgsTest {
                 Format.P480 to listOf("-f", heightSel(480), "--merge-output-format", "mp4"),
                 Format.MP3 to
                     listOf(
-                        "-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0",
-                        "--embed-thumbnail", "--embed-metadata",
+                        "-f",
+                        "ba/b",
+                        "-x",
+                        "--audio-format",
+                        "mp3",
+                        "--audio-quality",
+                        "0",
+                        "--embed-thumbnail",
+                        "--embed-metadata",
                     ),
                 Format.AUDIO to listOf("-f", "ba/b", "-x"),
                 Format.FLAC to listOf("-f", "ba/b", "-x", "--audio-format", "flac"),

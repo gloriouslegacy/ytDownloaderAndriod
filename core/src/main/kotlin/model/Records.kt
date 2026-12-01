@@ -37,7 +37,9 @@ data class HistoryEntry(
 enum class ToolId { YtDlp, Ffmpeg, Ffprobe, QuickJs }
 
 /** 버전 확인 명령이 낸 문자열(F1). */
-data class ToolVersions(val versions: Map<ToolId, String>)
+data class ToolVersions(
+    val versions: Map<ToolId, String>,
+)
 
 /** F1 준비 실패 코드: 압축 해제 실패 / 저장 공간 부족 / 버전 확인 명령 실패. */
 enum class ToolFailure { Unpack, NoSpace, VersionCheck }
@@ -49,19 +51,33 @@ sealed interface ToolsState {
 
     data object Ready : ToolsState
 
-    data class Failed(val code: ToolFailure) : ToolsState
+    data class Failed(
+        val code: ToolFailure,
+    ) : ToolsState
 
     data object Updating : ToolsState
 }
 
 /** 보낼 알림(F10). 무엇을 언제 보낼지는 rules/NotificationRules, 문구는 :app. */
 sealed interface NotificationSpec {
-    data class Progress(val title: String, val percent: Double?, val waiting: Int) : NotificationSpec
+    data class Progress(
+        val title: String,
+        val percent: Double?,
+        val waiting: Int,
+    ) : NotificationSpec
 
     /** location.uri 가 null(재생목록)이면 탭 → 기록 탭. */
-    data class Done(val title: String, val location: Location) : NotificationSpec
+    data class Done(
+        val title: String,
+        val location: Location,
+    ) : NotificationSpec
 
-    data class Failed(val title: String) : NotificationSpec
+    data class Failed(
+        val title: String,
+    ) : NotificationSpec
 
-    data class Drained(val done: Int, val failed: Int) : NotificationSpec
+    data class Drained(
+        val done: Int,
+        val failed: Int,
+    ) : NotificationSpec
 }

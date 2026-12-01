@@ -10,8 +10,11 @@ import org.junit.Test
 import kotlin.time.measureTimedValue
 
 class UrlIntakeTest {
-    private fun parse(text: String, format: Format = Format.BEST, active: Set<Pair<String, Format>> = emptySet()) =
-        UrlIntake.parse(text, format, active)
+    private fun parse(
+        text: String,
+        format: Format = Format.BEST,
+        active: Set<Pair<String, Format>> = emptySet(),
+    ) = UrlIntake.parse(text, format, active)
 
     /** T3.1 여러 줄 파싱(공백·빈 줄·잘못된 줄) */
     @Test
@@ -100,17 +103,18 @@ class UrlIntakeTest {
     /** T3.5 상한: 공백·NUL·제어문자 포함 줄은 URL 아님 */
     @Test
     fun whitespaceNulAndControlCharsAreNotUrl() {
-        val bad = listOf(
-            "https://a.com/x y",
-            "https://a.com/x\u0000y",
-            "https://a.com/\u0000",
-            "https://a.com/x\u0007",
-            "https://a.com/x\u001by",
-            "https://a.com/x\u007fy",
-            "https://a.com/x\u0085y",
-            "https://a.com/x y",
-            "https://a.com/x　y",
-        )
+        val bad =
+            listOf(
+                "https://a.com/x y",
+                "https://a.com/x\u0000y",
+                "https://a.com/\u0000",
+                "https://a.com/x\u0007",
+                "https://a.com/x\u001by",
+                "https://a.com/x\u007fy",
+                "https://a.com/x\u0085y",
+                "https://a.com/x y",
+                "https://a.com/x　y",
+            )
         for (line in bad) assertFalse(line, UrlIntake.isUrl(line))
         val r = parse(bad.joinToString("\n"))
         assertEquals(emptyList<String>(), r.urls)
@@ -121,10 +125,11 @@ class UrlIntakeTest {
     /** T3.5 최악 조합: 10,000줄 × 8,192바이트가 1초 안 */
     @Test
     fun worstCaseInputWithinOneSecond() {
-        val text = (0 until UrlIntake.MAX_LINES + 1).joinToString("\n") { i ->
-            val head = "https://a.com/$i/"
-            head + "a".repeat(UrlIntake.MAX_LINE_BYTES - head.length)
-        }
+        val text =
+            (0 until UrlIntake.MAX_LINES + 1).joinToString("\n") { i ->
+                val head = "https://a.com/$i/"
+                head + "a".repeat(UrlIntake.MAX_LINE_BYTES - head.length)
+            }
         val (r, took) = measureTimedValue { parse(text) }
         assertEquals(UrlIntake.MAX_LINES, r.urls.size)
         assertEquals(mapOf(IntakeWarning.OverLimit to 1), r.warnings)

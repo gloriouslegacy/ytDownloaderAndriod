@@ -8,7 +8,10 @@ import org.junit.Test
 class NotificationRulesTest {
     private val loc = Location("Movies/ytDownloader/a.mp4", "content://media/1")
 
-    private fun run(events: List<NotifyEvent>, notifyOn: Boolean): List<NotificationSpec> {
+    private fun run(
+        events: List<NotifyEvent>,
+        notifyOn: Boolean,
+    ): List<NotificationSpec> {
         var state = NotifyState()
         return events.flatMap { e ->
             val d = NotificationRules.handle(state, e, notifyOn)
