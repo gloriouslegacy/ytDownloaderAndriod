@@ -124,11 +124,12 @@ class YtDlpUpdater(
         if (tools.state.value != ToolsState.Ready) return Outcome(UpdateResult.NotReady)
         val release = http.getJson(ToolSources.YTDLP_LATEST_RELEASE)
         val err = release as? IoResult.Err
+        // 외부 응답의 태그는 URL 경로에 들어가므로 설치 버전 유무와 상관없이 먼저 형식을 확인한다(값은 로그에 남기지 않음).
         val latest =
-            (release as? IoResult.Ok)?.let { ToolSources.latestTag(it.value) }
+            (release as? IoResult.Ok)?.let { ToolSources.latestTag(it.value) }?.takeIf(ToolSources::isYtDlpTag)
                 ?: return Outcome(
                     UpdateResult.Failed(if (err != null) UpdateFailure.Network else UpdateFailure.BadRelease),
-                    err?.toString() ?: "tag_name missing",
+                    err?.toString() ?: "tag_name missing or malformed",
                 )
         val current =
             tools.versions.value

@@ -10,6 +10,11 @@ import kotlinx.serialization.json.contentOrNull
 object ToolSources {
     const val YTDLP_LATEST_RELEASE = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
 
+    private val YTDLP_TAG = Regex("""\d{4}\.\d{2}\.\d{2}(\.\d{1,9})?""")
+
+    /** 릴리스 태그 형식(`YYYY.MM.DD[.N]`). 외부 응답의 태그는 이것을 통과해야 아래 URL 에 들어간다. */
+    fun isYtDlpTag(tag: String): Boolean = YTDLP_TAG.matches(tag)
+
     /** 그 태그의 zipimport `yt-dlp`(앱에 든 Python 으로 실행, D14 와 같은 판). */
     fun ytDlpDownload(tag: String): String = "https://github.com/yt-dlp/yt-dlp/releases/download/$tag/yt-dlp"
 
