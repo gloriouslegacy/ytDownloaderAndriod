@@ -105,7 +105,8 @@
 입력: 진행 중 항목의 yt-dlp 출력 줄.
 출력: 항목 행에 진행 바, `42% · 3.1MB/s · 남은 0:37`, 재생목록·채널이면 `2/5`, 단계(다운로드 중 / 변환 중 / 저장 중) — `[download]` 진행 줄이면 다운로드 중, 병합·오디오 추출·내장 등 후처리 줄(`[Merger]`·`[ExtractAudio]`·`[Embed…]`·`[Metadata]`·`[FixupM3u8]` 등)이 나오면 변환 중, yt-dlp 종료 뒤 공용 폴더로 옮기는 동안 저장 중. 메인 화면 하단 로그 영역(기본 접힘)에 원문 줄 누적, [복사]. 상태바 진행 알림(F10)에도 같은 % 와 제목.
 예시: 줄 `[download]  42.0% of 50.00MiB at 3.10MiB/s ETA 00:37` → 42%, 3.1MB/s, 남은 0:37. / 예외: `[youtube] abc: Downloading webpage` → 진행 값 그대로, 로그에만.
-예외: 진행 줄이 없으면 불확정 바. 속도 단위 KiB→KB, MiB→MB, GiB→GB, 소수 1자리. 남은 시간 1시간 미만 `m:ss`, 이상 `h:mm:ss`, `Unknown` 이면 생략. 로그는 최근 5,000줄만. 상태바 알림 갱신은 1초에 1회 이하.
+예외: 진행 줄이 없으면 불확정 바. 속도 단위 KiB→KB, MiB→MB, GiB→GB, 소수 1자리. 남은 시간 1시간 미만 `m:ss`, 이상 `h:mm:ss`, `Unknown` 이면 생략. 로그는 최근 5,000줄만, 한 줄은 앞 2,000자까지(넘으면 자르고 끝에 `…`). 상태바 알림 갱신은 1초에 1회 이하(마지막 값은 단계 전환·종료 때 한 번 더 반영).
+[변경 2026-12-01 · 원인: 경계값 · spec-reviewer 예측: 없음] 로그 한 줄 길이 상한 추가·알림 마지막 값 반영 · 메인 결정
 상태 변화: 없음(메모리만).
 화면: prototype/main.html `row-progress-bar`·`row-progress-text`·`row-stage`·`row-playlist-count`·`log-panel`·`log-text`·`btn-log-copy`, 상태바 `notif-progress`(F10)
 완료 기준: 진행 줄 예시가 올바른 수치·단계로 해석되고 해석 실패 줄이 화면을 멈추지 않는다.

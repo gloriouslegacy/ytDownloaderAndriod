@@ -43,7 +43,7 @@ Gradle 멀티 모듈 3개. 의존은 위→아래 한 방향이고 Gradle 의존
 - 경로(앱 전용 폴더·도구 경로)는 `:platform` 이 구해 `Paths`/`ToolPaths` 값으로 `:core` 에 주입한다.
 
 ### D3 도메인 타입 (지금 도입, `:core model/`)
-`ItemId(Long, 세션 내 증가)`, `Format`(7종 enum — V1), `ItemOptions`(F3 스냅샷: format·subs{on, lang}·thumbnail·structured·maxN·singleOnly — 불변 data class), `QueueItem{id, url, options, title, state, attempt}`, `ItemState`(Waiting/Running{progress, stage, n/m}/Done{alreadyExists, location}/Failed{reason, keepPartial}/Skipped), `FailureReason`(Unavailable{raw}/LoginRequired/NoSpace/Postprocess/ToolMissing/SaveFailed/SystemLimit/Partial{failed,total}/Raw{text} — **문구가 아니라 코드**, `:app` 이 res 로 번역), `Progress{percent, speedBps, etaSec}`, `Stage`(Downloading/Converting/Saving), `Settings`(F9 키 + `ytdlpLastCheck`), `HistoryEntry{id, title, url, format, finishedAt, result, location}`, `ToolId`(YtDlp/Ffmpeg/Ffprobe/QuickJs), `ToolVersions`, `ToolsState`(NotReady/Preparing/Ready/Failed{code}/Updating), `NotificationSpec`(Progress/Done/Failed/Drained + 인자).
+`ItemId(Long, 세션 내 증가)`, `Format`(7종 enum — V1), `ItemOptions`(F3 스냅샷: format·subs{on, lang}·thumbnail·structured·maxN·singleOnly — 불변 data class), `QueueItem{id, url, options, title, state, attempt}`, `ItemState`(Waiting/Running{progress, stage, n/m}/Done{alreadyExists, location}/Failed{reason, keepPartial}/Skipped), `FailureReason`(Unavailable{raw}/LoginRequired/NoSpace/Postprocess/ToolMissing/SaveFailed/SystemLimit/Partial{failed,total}/Raw{text} — **문구가 아니라 코드**, `:app` 이 res 로 번역), `Progress{percent, speedBps, etaSec}`, `Stage`(Downloading/Converting/Saving), `Settings`(F9 키 + `ytdlpLastCheck`), `HistoryEntry{id, title, url, format, finishedAt(epoch ms), failure: FailureReason?(null=성공), location}`(구현 반영 2026-12-01), `ToolId`(YtDlp/Ffmpeg/Ffprobe/QuickJs), `ToolVersions`, `ToolsState`(NotReady/Preparing/Ready/Failed{code}/Updating), `NotificationSpec`(Progress/Done/Failed/Drained + 인자).
 
 ### D4 데이터 소유권 (지금 도입)
 | 데이터 | 유일한 쓰기 주체 | 위치·형식 |
@@ -118,7 +118,7 @@ Gradle 멀티 모듈 3개. 의존은 위→아래 한 방향이고 Gradle 의존
 ### D14 빌드·식별자 (지금 도입, 일부 승인 필요)
 - applicationId·namespace: `io.github.gloriouslegacy.ytdownloader` (승인 2026-12-01 — 되돌리기 어려움). minSdk 29, targetSdk·compileSdk 36(설치된 최신 [실측 `platforms/android-36`]) [제안].
 - youtubedl-android `library`·`ffmpeg` **0.18.1**(2025-11-16, 최신 릴리스 [실측 GitHub releases API]). 0.18.1 은 `libqjs.so` 를 4개 ABI 에 넣고 모든 실행에 `--js-runtimes quickjs:<nativeLibraryDir>/libqjs.so`·`--ffmpeg-location` 을 자동으로 붙인다 [실측 PR #338 `YoutubeDL.kt`] → C3 의 QuickJS 번들을 우리가 직접 할 필요가 없을 수 있다(QuickJS-NG 여부는 spike S2).
-- 매니페스트 `android:extractNativeLibs="true"`(라이브러리 요구 [실측 README]), `abiFilters` arm64-v8a·x86_64, ABI split APK 2개, versionCode = `기본 versionCode × 10 + ABI 코드(1=arm64, 2=x86_64)` [제안 — F13].
+- 네이티브 라이브러리 추출(라이브러리 요구 [실측 README]): AGP 9.5 는 매니페스트 속성을 거부하므로 `packaging { jniLibs { useLegacyPackaging = true } }` 로 지정 → 병합 매니페스트에 `extractNativeLibs=true` [실측 S0]. ABI 는 split `include`(arm64-v8a·x86_64)만으로 제한(`abiFilters` 와 같이 쓰면 AGP 거부 [실측]), ABI split APK 2개(디버그 각 87·90MB [실측 S0]), versionCode = `기본 versionCode × 10 + ABI 코드(1=arm64, 2=x86_64)` [제안 — F13].
 - APK 에 든 yt-dlp: 라이브러리 기본 `R.raw.ytdlp` 는 lazy-extractors 빌드(ytdlp-lazy)라 EJS 동봉 여부가 [모름]. 공식 zipimport `yt-dlp` 에는 yt-dlp-ejs 가 동봉된다 [실측 yt-dlp wiki EJS]. **도입 조건**: spike S3 에서 기본 yt-dlp 로 JS 처리 실패 시 `app/src/main/res/raw/ytdlp` 에 공식 `yt-dlp` 를 두어 라이브러리 리소스를 덮어쓴다(앱 리소스 우선 병합 [추정]).
 - 버전 카탈로그 `gradle/libs.versions.toml`. Kotlin·AGP·Compose BOM 버전은 뼈대 작업에서 최신 안정판으로 고정 [모름 — 지금 조회 안 함].
 
