@@ -23,6 +23,7 @@ object QueueMachine {
                 is QueueInput.Delete -> delete(state, input.id, fx)
                 QueueInput.ClearDone -> clearDone(state, fx)
                 is QueueInput.RunFinished -> finished(state, input, fx)
+                is QueueInput.Progressed -> progressed(state, input)
                 QueueInput.SystemLimit -> systemLimit(state, fx)
                 QueueInput.ToolGateStart -> toolGateStart(state, fx)
                 QueueInput.ToolGateEnd -> state.copy(toolGate = false)
@@ -111,14 +112,23 @@ object QueueMachine {
         return when (val r = input.result) {
             is RunResult.Done -> {
                 val done = item.copy(state = ItemState.Done(r.alreadyExists, r.location))
+                fx += QueueEffect.DeletePartials(item.id)
                 fx += QueueEffect.AddHistory(done)
                 s.replace(done).copy(done = s.done + 1)
             }
             is RunResult.Failed -> {
-                val failed = fail(s, item, r.reason, keepPartial = r.stage == FailStage.Download, fx)
+                val failed = fail(s, item, r.reason, keepPartial = keepsPartial(r), fx)
                 failed.copy(stopped = failed.stopped || r.reason == FailureReason.ToolMissing)
             }
         }
+    }
+
+    private fun progressed(
+        s: QueueState,
+        input: QueueInput.Progressed,
+    ): QueueState {
+        val item = s.running()?.takeIf { it.id == input.id && it.attempt == input.attempt } ?: return s
+        return s.replace(item.copy(state = input.running, title = input.title ?: item.title))
     }
 
     private fun systemLimit(
@@ -143,6 +153,13 @@ private fun toolGateStart(
     fx += QueueEffect.ToolGateGranted
     return s.copy(toolGate = true)
 }
+
+/** ADR 0003 D1 부분 파일 규칙: 다운로드 단계 실패만 유지하되 공간 부족·로그인·없는 영상·후처리 사유는 지운다(F5·F6). */
+private fun keepsPartial(r: RunResult.Failed) =
+    when (r.reason) {
+        is FailureReason.Unavailable, FailureReason.NoSpace, FailureReason.LoginRequired, FailureReason.Postprocess -> false
+        else -> r.stage == FailStage.Download
+    }
 
 private fun fail(
     s: QueueState,
