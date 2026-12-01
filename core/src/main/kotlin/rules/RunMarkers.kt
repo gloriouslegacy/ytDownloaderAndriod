@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
 
 /** yt-dlp 가 우리 `--print` 템플릿으로 내는 마커 줄 1개(ADR 0003 D3). 필드가 없거나 null 이면 null — 쓰는 쪽이 판단한다. */
 sealed interface RunMarker {
-    /** `video` 시점: 평면 재생목록 항목(`_type=url`) 또는 형식 선택 뒤 단일 영상(`_type=video`). */
+    /** `video` 시점: 평면 재생목록 항목(`_type=url`) 또는 형식 선택 뒤 단일 영상(`_type` 없음 — P0 실측). */
     @Serializable
     data class Entry(
         @SerialName("_type") val type: String? = null,
