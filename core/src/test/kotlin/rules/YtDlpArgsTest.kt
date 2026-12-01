@@ -21,7 +21,7 @@ class YtDlpArgsTest {
         singleOnly: Boolean = false,
     ) = ItemOptions(format, Subs(subs, "ko"), thumbnail, structured = false, maxN = maxN, singleOnly = singleOnly)
 
-    private fun args(o: ItemOptions) = YtDlpArgs.build(url, o, tools, "/w/1")
+    private fun args(o: ItemOptions) = YtDlpArgs.build(RunMode.Probe(url), o, tools, "/w/1")
 
     private fun List<String>.valueOf(flag: String): String = this[indexOf(flag) + 1]
 
@@ -58,8 +58,8 @@ class YtDlpArgsTest {
             assertEquals(format.name, 1, a.count { it == "-f" })
             assertTrue(format.name, "--ignore-config" in a && "--newline" in a)
             assertEquals(format.name, listOf("--", url), a.takeLast(2))
-            val template = "%(title).${FileNames.titleByteBudget(format)}B [${FileNames.quality(format)}].%(ext)s"
-            assertEquals(format.name, template, a.valueOf("-o"))
+            // 작업 이름은 영상 ID 기준(ADR 0003 D3) — 최종 이름·255바이트는 FileNames(T6.2)가 맡는다.
+            assertEquals(format.name, "%(id).100B.%(ext)s", a.valueOf("-o"))
         }
         assertFalse("--audio-format" in args(opts(Format.AUDIO)))
         assertFalse("--embed-metadata" in args(opts(Format.FLAC)))
@@ -102,6 +102,40 @@ class YtDlpArgsTest {
         assertFalse("--no-playlist" in args(opts(Format.BEST, singleOnly = false)))
     }
 
+    // T6.5 · ADR 0003 D2: 1차는 평면 목록, 2차는 없는 항목 URL 만 재생목록 없이 오류 무시하고
+    @Test
+    fun probeIsFlatAndEntriesTakesAllUrlsWithoutPlaylist() {
+        val probe = args(opts(Format.BEST, maxN = 7))
+        assertTrue("--flat-playlist" in probe)
+        assertFalse("-i" in probe)
+
+        val urls = listOf("https://youtu.be/a1", "-b2", "https://youtu.be/c3")
+        val entries = YtDlpArgs.build(RunMode.Entries(urls), opts(Format.MP3, maxN = 7, singleOnly = true), tools, "/w/1")
+        assertEquals(listOf("--") + urls, entries.takeLast(urls.size + 1))
+        assertEquals(1, entries.count { it == "--" })
+        assertEquals(1, entries.count { it == "--no-playlist" })
+        assertTrue("-i" in entries)
+        assertFalse("--flat-playlist" in entries)
+        assertFalse("--playlist-end" in entries)
+        // 포맷 인자·공통 인자·작업 이름은 두 실행이 같다
+        val common = listOf("--ignore-config", "--js-runtimes", "--ffmpeg-location", "-f", "--audio-format", "-o")
+        val probeMp3 = args(opts(Format.MP3))
+        for (flag in common) assertEquals(flag, probeMp3.valueOf(flag), entries.valueOf(flag))
+    }
+
+    // ADR 0003 D3: 두 실행 모두 마커 인자를 URL 구분자 앞에 넣는다
+    @Test
+    fun bothModesCarryMarkersBeforeUrls() {
+        val modes = listOf(RunMode.Probe(url), RunMode.Entries(listOf(url)))
+        for (mode in modes) {
+            val a = YtDlpArgs.build(mode, opts(Format.BEST), tools, "/w/1")
+            val markers = RunMarkers.printArgs()
+            val start = a.indexOf("--no-quiet")
+            assertEquals(mode.toString(), markers, a.subList(start, start + markers.size))
+            assertTrue(mode.toString(), start + markers.size < a.indexOf("--"))
+        }
+    }
+
     // T6.6
     @Test
     fun quickJsFfmpegAndWorkPaths() {
@@ -114,7 +148,7 @@ class YtDlpArgsTest {
 
     @Test
     fun urlStartingWithDashStaysAfterDoubleDash() {
-        val a = YtDlpArgs.build("-oops", opts(Format.BEST), tools, "/w/1")
+        val a = YtDlpArgs.build(RunMode.Probe("-oops"), opts(Format.BEST), tools, "/w/1")
         assertEquals(listOf("--", "-oops"), a.takeLast(2))
     }
 
