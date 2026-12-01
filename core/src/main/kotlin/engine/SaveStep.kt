@@ -52,6 +52,7 @@ internal class SaveStep(
         val path =
             file.filepath?.takeIf { it.startsWith("$workDir/") && ".." !in it.split('/') }
                 ?: return fail("outside_workdir", file.filepath)
+        if ('\u0000' in path || path.endsWith('/')) return fail("bad_name", path)
         val target = SaveTarget.target(file, options, folder) ?: return fail("no_ext", path)
         if (exists(target)) return SaveOutcome.Existed(Location(target.rel + target.name, null))
         val location = Location(target.rel + target.name, null)

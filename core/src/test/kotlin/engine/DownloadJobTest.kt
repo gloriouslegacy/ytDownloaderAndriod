@@ -25,13 +25,18 @@ import io.github.gloriouslegacy.ytdownloader.port.Clock
 import io.github.gloriouslegacy.ytdownloader.port.Exit
 import io.github.gloriouslegacy.ytdownloader.port.IoError
 import io.github.gloriouslegacy.ytdownloader.port.IoResult
+import io.github.gloriouslegacy.ytdownloader.port.LogLevel
+import io.github.gloriouslegacy.ytdownloader.port.Logger
 import io.github.gloriouslegacy.ytdownloader.port.Ports
 import io.github.gloriouslegacy.ytdownloader.port.ToolPaths
 import io.github.gloriouslegacy.ytdownloader.port.WorkDir
+import io.github.gloriouslegacy.ytdownloader.port.YtDlpRunner
 import io.github.gloriouslegacy.ytdownloader.rules.FailStage
 import io.github.gloriouslegacy.ytdownloader.rules.RunResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -270,5 +275,72 @@ class DownloadJobTest {
             job.cancelRun()
             assertFailsWith<CancellationException> { running.await() }
             assertEquals(listOf("item-7-1-p1"), runner.cancels)
+        }
+
+    // 1차 종료 뒤 2차 시작 직전(run.start)의 cancelRun → 2차 yt-dlp 를 시작하지 않고 취소로 끝난다(실패 기록 한 줄).
+    // 실제 러너처럼 아직 시작하지 않은 runId 의 cancel 은 무시한다.
+    @Test
+    fun cancelRightBeforeSecondPassDoesNotStartIt() =
+        runTest {
+            runner.enqueue(Script(listOf(flat("v1", "One"))), Script(listOf(single("One"), file("One", "/work/7/v1.mp4"))))
+            val started = mutableSetOf<String>()
+            val realLike =
+                object : YtDlpRunner by runner {
+                    override suspend fun run(
+                        args: List<String>,
+                        runId: String,
+                        onLine: (String) -> Unit,
+                    ): Exit {
+                        started += runId
+                        return runner.run(args, runId, onLine)
+                    }
+
+                    override suspend fun cancel(runId: String) {
+                        if (runId in started) runner.cancel(runId)
+                    }
+                }
+            lateinit var job: DownloadJob
+            val logged = mutableListOf<Pair<String, Map<String, Any?>>>()
+            val logger =
+                object : Logger {
+                    override fun log(
+                        level: LogLevel,
+                        event: String,
+                        fields: Map<String, Any?>,
+                    ) {
+                        logged += event to fields
+                        if (event == "run.start" && fields["pass"] == 2) {
+                            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { job.cancelRun() }
+                        }
+                    }
+                }
+            val ports = Ports(realLike, FakeTools(), FakeHttp(), FakeTextStore(), workDir, media, FixedClock(), logger)
+            job = DownloadJob(ports, ToolPaths("/t/ffmpeg", "/t/qjs"), { _, _ -> }, {})
+            assertFailsWith<CancellationException> { job.run(item()) }
+            assertEquals(listOf("item-7-1-p1"), runner.calls.map { it.runId })
+            val finished = logged.single { it.first == "item.finished" }.second
+            assertEquals(listOf(false, "cancelled"), listOf(finished["ok"], finished["reason"]))
+        }
+
+    // 단계 전환 급송 전에 직전 단계의 마지막(묶여 안 보낸) 진행값을 먼저 보낸다(99→100% 누락 방지).
+    @Test
+    fun stageChangeFlushesLastThrottledProgress() =
+        runTest {
+            val lines = listOf("[download]  10.0% of 5.00MiB", "[download]  99.0% of 5.00MiB", "[Merger] Merging", "Deleting original file")
+            runner.enqueue(Script(lines, delayMs = 100))
+            job(clock = VirtualClock(testScheduler)).run(item())
+            val seen = progress.map { (r, _) -> r.stage to r.progress?.percent }
+            val expected = listOf(Stage.Downloading to 10.0, Stage.Downloading to 99.0, Stage.Converting to 99.0, Stage.Saving to 99.0)
+            assertEquals(expected, seen)
+        }
+
+    // SaveStep: filepath 에 NUL 이 있거나 파일명이 빈 경로는 저장하지 않는다.
+    @Test
+    fun saveRejectsNulAndEmptyFileName() =
+        runTest {
+            val saveFailed = failed(FailureReason.SaveFailed, FailStage.Save)
+            assertEquals(saveFailed, run(single(), file(path = "/work/7/abc\\u0000.mp4")))
+            assertEquals(saveFailed, run(single(), file(path = "/work/7/")))
+            assertTrue(media.saved.isEmpty())
         }
 }
