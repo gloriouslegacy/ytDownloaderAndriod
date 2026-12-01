@@ -1,12 +1,11 @@
-# 세션 메모 (갱신 2026-12-01 · 커밋 50975ea 기준)
-## 끝낸 것 (최근)
-- 단계 0~2 완료, 단계 3 core 엔진·platform 구현 완료 — 각 리뷰·보안 리뷰 후 재발주 반영. core 테스트 227·platform JVM 31 PASS
-- P6 전 과정 스모크 통과(emu36, 37초): 준비→mp4 다운로드→Movies/ytDownloader 저장→기록→작업 폴더 비움→재추가 시 이미 있음, AUDIO 는 opus 로 Music/ytDownloader (download-pipeline.md '결과 (P6 스모크)'). 리퍼 3초 고정 대기 → 즉시 종료로 개선
-- 공식 yt-dlp 2026.11.23 APK 동봉(SUMS 일치), webm 오디오 → mka(A7), 재생목록 업로더=소유자 1폴더(U2)
+# 세션 메모 (갱신 2026-12-01 · 커밋 022916b 기준)
+## 끝낸 것
+- 단계 3 잔여·단계 4 전부 구현·리뷰(0004 app-plan.md 확정, 발주 목록 그대로). 높음 결함 3건(staged 해시 바인딩·FGS 종료 경합·로그 복사 크기) 재발주로 해소
+- 에뮬레이터 E1~E8 통과, 단계 5 수동 점검(포맷 7종·구조화 재생목록·[열기]·알림 3종·알림 끔·권한 거부·최근 앱 제거·전체 중지 잔존 0·이어받기) 통과. 빈 실패 사유 결함 → 022916b 수정
+- F13: release.yml(v* 태그·versionName 1.0.0 검사·apksigner·설치 매뉴얼 html 첨부), keystore `~/.android-release/`(레포 밖, credentials.txt), GitHub secrets 4개 등록. 라이선스 GPL-3.0(youtubedl-android GPL), README 설치 안내, docs/guide/install.html
 ## 열린 것
-- yt-dlp 자동 업데이트가 첫 항목 실행 중이면 교체 거절(Denied) → 매 시작 3MB 재다운로드. 메인 결정안: 검증된 staged 보관 → 큐가 비면(Drained) 교체
-- F12 AppUpdateCheck Engine 미연결(Engine 함수 수 상한), QueueEngine.kt 383줄 분할 필요
-- 후속 포트: MediaSaver.exists 의 uri 반환(이미 있음 항목 [열기]), WorkDir 파일 1개 삭제, staged 정리, history load 예외 시 백업
-- arm64 실기기·API 29 미확인, 에뮬레이터 스모크 결과는 실기기 확인 전
+- v1.0.0 태그 푸시는 사용자 확인 대기(아직 main push 안 함). Actions 는 최종 1~2회만(C5)
+- 업데이트 설치 점검: 워크플로 APK 설치 후 versionCode 올린 로컬 서명 빌드 덮어 설치(0004 Q3), arm64 실기기는 릴리스 뒤 사용자
+- 낮음 후속: 메뉴·다이얼로그 testTag 가 uiautomator 에 안 보임(별도 창), VM 단위 테스트(core testFixtures), staged 정리 포트, WorkDir 파일 1개 삭제, history load 백업
 ## 다음에
-- 위 열린 것 정리 → 단계 4 app 화면·서비스 발주
+- 사용자 승인 → `git push origin main` → `git tag v1.0.0 && git push origin v1.0.0` → Actions 결과·Release 자산 4개 확인 → 업데이트 설치 점검
