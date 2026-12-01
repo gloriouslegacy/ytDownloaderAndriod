@@ -1,5 +1,6 @@
 package io.github.gloriouslegacy.ytdownloader.rules
 
+import io.github.gloriouslegacy.ytdownloader.model.FailureReason
 import io.github.gloriouslegacy.ytdownloader.model.HistoryEntry
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -32,6 +33,9 @@ object HistoryRules {
 
     /** 이보다 긴 텍스트는 읽지 않고 손상으로 본다(거대 입력 방어). 500개 × 약 8KB. */
     const val MAX_TEXT_CHARS = 4 * 1024 * 1024
+
+    /** 저장할 때 실패 원문(Raw.text·Unavailable.raw)을 이만큼만 남긴다(500개가 MAX_TEXT_CHARS 안에 들도록). */
+    const val MAX_RAW_CHARS = 1_000
     private val json = Json {
         encodeDefaults = true
         ignoreUnknownKeys = true
@@ -41,7 +45,7 @@ object HistoryRules {
     fun push(
         entries: List<HistoryEntry>,
         entry: HistoryEntry,
-    ): List<HistoryEntry> = (listOf(entry) + entries).take(MAX_ENTRIES)
+    ): List<HistoryEntry> = (listOf(trimRaw(entry)) + entries).take(MAX_ENTRIES)
 
     fun delete(
         entries: List<HistoryEntry>,
@@ -53,12 +57,22 @@ object HistoryRules {
     fun parse(text: String): HistoryLoad {
         if (text.length > MAX_TEXT_CHARS) return HistoryLoad.Corrupt
         return try {
-            HistoryLoad.Ok(json.decodeFromString(HistoryFile.serializer(), text).entries)
+            val entries = json.decodeFromString(HistoryFile.serializer(), text).entries
+            // 최신(앞) 500개만, 같은 id 는 처음 것만.
+            HistoryLoad.Ok(entries.distinctBy { it.id }.take(MAX_ENTRIES))
         } catch (e: IllegalArgumentException) {
             // SerializationException·NumberFormatException 모두 여기로: 손상으로 번역한다.
             HistoryLoad.Corrupt
         }
     }
 
-    fun encode(entries: List<HistoryEntry>): String = json.encodeToString(HistoryFile.serializer(), HistoryFile(entries = entries))
+    fun encode(entries: List<HistoryEntry>): String =
+        json.encodeToString(HistoryFile.serializer(), HistoryFile(entries = entries.map(::trimRaw)))
+
+    private fun trimRaw(entry: HistoryEntry): HistoryEntry =
+        when (val f = entry.failure) {
+            is FailureReason.Raw -> entry.copy(failure = FailureReason.Raw(f.text.take(MAX_RAW_CHARS)))
+            is FailureReason.Unavailable -> entry.copy(failure = FailureReason.Unavailable(f.raw.take(MAX_RAW_CHARS)))
+            else -> entry
+        }
 }

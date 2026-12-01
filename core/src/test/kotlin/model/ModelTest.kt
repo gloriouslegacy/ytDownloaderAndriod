@@ -37,4 +37,23 @@ class ModelTest {
         assertEquals(1, json.parseToJsonElement(text).jsonObject.getValue("schema").jsonPrimitive.int)
         assertEquals(s, json.decodeFromString(Settings.serializer(), text))
     }
+
+    @Test
+    fun historyEntryJsonRoundTripAndMissingKeys() {
+        val json = Json { encodeDefaults = true }
+        val location = Location("Music/ytDownloader/a.mp3", "content://m/1")
+        val ok = HistoryEntry(1, "t", "https://youtu.be/a", Format.MP3, 1_700_000_000_000, null, location)
+        val entries =
+            listOf(
+                ok,
+                ok.copy(failure = FailureReason.Unavailable("ERROR: gone"), location = null),
+                ok.copy(failure = FailureReason.Partial(2, 10), location = null),
+                ok.copy(failure = FailureReason.NoSpace, location = null),
+            )
+        for (e in entries) {
+            assertEquals(e, json.decodeFromString(HistoryEntry.serializer(), json.encodeToString(HistoryEntry.serializer(), e)))
+        }
+        val bare = "{\"id\":7,\"title\":\"t\",\"url\":\"u\",\"format\":\"BEST\",\"finishedAt\":5}"
+        assertEquals(HistoryEntry(7, "t", "u", Format.BEST, 5), json.decodeFromString(HistoryEntry.serializer(), bare))
+    }
 }

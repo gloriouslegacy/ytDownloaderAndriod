@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HistoryRulesTest {
@@ -95,6 +96,30 @@ class HistoryRulesTest {
             assertEquals(text.take(30), HistoryLoad.Corrupt, load)
             assertEquals(emptyList<HistoryEntry>(), load.entries)
         }
+    }
+
+    @Test
+    fun rawFailureTextIsTrimmedTo1000OnPushAndEncode() {
+        val long = "x".repeat(5_000)
+        val raw = ok(2).copy(failure = FailureReason.Raw(long), location = null)
+        val unavailable = ok(1).copy(failure = FailureReason.Unavailable(long), location = null)
+        val pushed = HistoryRules.push(emptyList(), raw)
+        assertEquals(FailureReason.Raw("x".repeat(1_000)), pushed.single().failure)
+        val loaded = HistoryRules.parse(HistoryRules.encode(listOf(raw, unavailable))).entries
+        assertEquals(FailureReason.Raw("x".repeat(1_000)), loaded[0].failure)
+        assertEquals(FailureReason.Unavailable("x".repeat(1_000)), loaded[1].failure)
+        val worst = List(500) { raw.copy(id = it.toLong(), title = "t".repeat(200), url = "u".repeat(2_000)) }
+        assertTrue(HistoryRules.encode(worst).length < HistoryRules.MAX_TEXT_CHARS)
+    }
+
+    @Test
+    fun parseKeepsFirst500AndFirstOfDuplicateIds() {
+        val many = (600L downTo 1L).map { ok(it) }
+        assertEquals((600L downTo 101L).toList(), HistoryRules.parse(HistoryRules.encode(many)).entries.map { it.id })
+        val dup = listOf(ok(3), ok(2).copy(title = "first"), ok(2).copy(title = "second"), ok(1))
+        val loaded = HistoryRules.parse(HistoryRules.encode(dup)).entries
+        assertEquals(listOf(3L, 2L, 1L), loaded.map { it.id })
+        assertEquals("first", loaded[1].title)
     }
 
     @Test
