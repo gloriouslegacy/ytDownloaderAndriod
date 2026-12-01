@@ -13,6 +13,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.nio.file.Files
 
 class FileWorkDirTest {
     @get:Rule
@@ -75,6 +76,20 @@ class FileWorkDirTest {
             File(dir, "abc.jpg").writeText("thumb")
             val expected = listOf(File(dir, "abc.jpg").absolutePath, File(dir, "abc.mp4").absolutePath)
             assertEquals(expected, wd.outputs(id).ok())
+        }
+
+    @Test
+    fun symlinkToOutsideFileIsNotOutputAndSurvivesDelete() =
+        runBlocking {
+            val wd = workDir()
+            val dir = File(wd.itemDir(id).ok())
+            val outside = File(tmp.root, "outside.txt").apply { writeText("keep") }
+            Files.createSymbolicLink(File(dir, "link.mp4").toPath(), outside.toPath())
+            File(dir, "abc.mp4").writeText("done")
+            assertEquals(listOf(File(dir, "abc.mp4").absolutePath), wd.outputs(id).ok())
+            wd.delete(id).ok()
+            assertFalse(dir.exists())
+            assertEquals("keep", outside.readText())
         }
 
     @Test

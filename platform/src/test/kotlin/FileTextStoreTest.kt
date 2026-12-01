@@ -69,19 +69,30 @@ class FileTextStoreTest {
             assertEquals(IoError.NotFound, store().backup("history.json").error())
         }
 
+    /** 이름 자리에 비어 있지 않은 폴더를 두면 rename 이 root 에서도 실패한다(권한에 기대지 않음). */
     @Test
-    fun writeFailureIsErrAndKeepsOldFile() =
+    fun writeFailureIsErrAndKeepsOldTarget() =
         runBlocking {
-            File(tmp.root, "settings.json").writeText("old")
-            tmp.root.setWritable(false)
-            try {
-                val r = store().write("settings.json", "new")
-                assertEquals(IoError.Io, r.error())
-                assertTrue(LogLevel.Warn in levels)
-            } finally {
-                tmp.root.setWritable(true)
-            }
-            assertEquals("old", File(tmp.root, "settings.json").readText())
+            val target = File(tmp.root, "settings.json")
+            target.mkdirs()
+            File(target, "old").writeText("old")
+            val r = store().write("settings.json", "new")
+            assertEquals(IoError.Io, r.error())
+            assertTrue(LogLevel.Warn in levels)
+            assertEquals("old", File(target, "old").readText())
             assertFalse(tmp.root.list()!!.any { it.endsWith(".tmp") })
+        }
+
+    @Test
+    fun invalidNamesAreIoErrOnEveryEntry() =
+        runBlocking {
+            val s = store()
+            for (name in listOf("../x", "/abs", "a/b", "a\\b", "..", ".", "", "a\u0000b")) {
+                assertEquals(name, IoError.Io, s.read(name).error())
+                assertEquals(name, IoError.Io, s.write(name, "x").error())
+                assertEquals(name, IoError.Io, s.backup(name).error())
+            }
+            assertTrue(tmp.root.list()!!.isEmpty())
+            assertFalse(File(tmp.root.parentFile, "x").exists())
         }
 }
