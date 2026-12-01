@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import io.github.gloriouslegacy.ytdownloader.engine.Engine
 import io.github.gloriouslegacy.ytdownloader.platform.PlatformPorts
+import io.github.gloriouslegacy.ytdownloader.system.Opener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,5 +26,9 @@ class AppContainer(
     context: Context,
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val engine = Engine(PlatformPorts.create(context), PlatformPorts.paths(context), BuildConfig.VERSION_NAME, scope)
+    private val ports = PlatformPorts.create(context)
+    val engine = Engine(ports, PlatformPorts.paths(context), BuildConfig.VERSION_NAME, scope)
+
+    /** 화면·알림이 함께 쓰는 Intent 실행기(system/Opener). */
+    val opener = Opener(ports.logger)
 }
