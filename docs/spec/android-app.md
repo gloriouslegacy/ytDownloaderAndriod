@@ -56,6 +56,7 @@
 인터페이스: core `ShareText.extract` · `Engine.enqueue(urls, options, origin=Share)`(중지 상태면 재개) · app `ShareActivity`(ACTION_SEND text/plain)
 배치: core rules/ShareText · app share/ShareActivity·ShareSheet·ShareViewModel · ~320 (테스트 ~70)
 테스트: T4.1 공유 텍스트 URL 추출(앞뒤 문구·여러 URL·URL 없음) / T4.2 시트 포맷이 F9 를 바꾸지 않음 / T4.3 64KB 상한
+[변경 2026-12-01 · 원인: 구현 누락(포맷 전달 경로) · spec-reviewer 예측: 없음] 인터페이스 `Engine.enqueue` 에 기본 인자 `format: Format? = null`(시트 포맷·F8 [다시 큐에] 포맷, 설정은 안 바꿈, 사용자 승인)
 
 ## F5 큐 실행
 조건: S5-1~5, Q1, Q2
@@ -129,6 +130,7 @@
 인터페이스: core `Engine.history*`(목록·삭제·전체 삭제·다시 큐에) · rules `HistoryRules.push` · port `TextStore`·`MediaSaver.isAlive` · app `system/Opener`
 배치: core rules/HistoryRules·engine/HistoryService · platform FileTextStore·MediaStoreSaver · app ui/history/HistoryScreen·HistoryRow·HistoryViewModel·system/Opener · ~600 (테스트 ~160)
 테스트: T8.1 500개 상한 / T8.2 손상 파일 → 빈 기록 + .bak / T8.3 삭제가 파일을 안 지움 / T8.4 파일 없음 판정
+[변경 2026-12-01 · 원인: 구현 누락("이미 있음" 항목 uri 없음) · spec-reviewer 예측: 없음] port `MediaSaver.find`(이미 있는 파일 uri) 추가, [다시 큐에]는 `Engine.enqueue(format=기록 포맷)` · 메인 결정
 
 ## F9 설정
 조건: S11-1~5, Q3
@@ -179,9 +181,10 @@
 상태 변화: 외부 HTTP 1회, 브라우저 열기.
 화면: prototype/main.html `banner-app-update`·`btn-open-release`, settings.html `app-version`·`btn-app-update-check`·`app-update-msg`·`btn-app-open-release`
 완료 기준: 버전 비교가 맞고 실패해도 시작 흐름을 막지 않는다.
-인터페이스: core `Engine.checkApp(manual)` · rules `Versions.isNewer` · port `Http.getJson`
+인터페이스: core `Engine.appUpdate: AppUpdateCheck`(프로퍼티, `check(manual)`·시작 시 1회) · rules `Versions.isNewer` · port `Http.getJson`
 배치: core rules/Versions·engine/AppUpdateCheck · app ui/main/Banners·ui/settings/AppInfoSection · ~200 (테스트 ~90)
 테스트: T12.1 버전 비교(1.0.0<1.2.0, v 접두, 1.10.0>1.9.0) / T12.2 프리릴리스 무시 / T12.3 실패 시 오류 반환만
+[변경 2026-12-01 · 원인: 구현 제약(detekt 함수 수) · spec-reviewer 예측: 없음] 인터페이스 `Engine.checkApp` → `Engine.appUpdate` 프로퍼티(사용자 승인)
 
 ## F13 릴리스 빌드
 조건: C1, C4, C5
