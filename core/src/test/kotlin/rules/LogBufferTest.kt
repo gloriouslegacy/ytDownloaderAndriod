@@ -14,6 +14,19 @@ class LogBufferTest {
         assertEquals("line 5002", lines.last())
     }
 
+    // F7 한 줄 2,000자 상한
+    @Test
+    fun truncatesLineOver2000Chars() {
+        val line = "a".repeat(2_000) + "b"
+        assertEquals(listOf("a".repeat(2_000) + "…"), LogBuffer.append(emptyList(), line))
+    }
+
+    @Test
+    fun keepsLineOfExactly2000Chars() {
+        val line = "a".repeat(2_000)
+        assertEquals(listOf(line), LogBuffer.append(emptyList(), line))
+    }
+
     @Test
     fun snapshotIsNotChangedByLaterAppends() {
         val snapshot = LogBuffer.append(emptyList(), "a")

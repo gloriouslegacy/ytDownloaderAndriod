@@ -48,6 +48,18 @@ class FailureMapperTest {
     }
 
     @Test
+    fun errorTextInsideLineIsNotErrorLine() {
+        assertNull(map("[download] Destination: ERROR: x.mp4"))
+        assertEquals(FailureReason.NoSpace, map("  ERROR: No space left"))
+    }
+
+    @Test
+    fun playlistPartialCountsOnlyLineHeadErrors() {
+        val lines = listOf("[download] Destination: ERROR: a.mp4", "ERROR: [youtube] b: Private video")
+        assertEquals(FailureReason.Partial(failed = 1, total = 5), FailureMapper.map(lines, playlistTotal = 5))
+    }
+
+    @Test
     fun playlistWithFailedEntriesIsPartial() {
         val lines = listOf("ERROR: [youtube] a: Video unavailable", "[download] Downloading item 2 of 5", "ERROR: [youtube] c: Private video")
         assertEquals(FailureReason.Partial(failed = 2, total = 5), FailureMapper.map(lines, playlistTotal = 5))

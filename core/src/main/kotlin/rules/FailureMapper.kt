@@ -13,7 +13,7 @@ object FailureMapper {
     private val postprocess = listOf("Postprocessing", "ffmpeg")
 
     /**
-     * 실행 로그 줄 → 사유. 마지막 `ERROR:` 줄(후처리 실패의 `Postprocessing:` 줄 포함)을
+     * 실행 로그 줄 → 사유. 줄 머리(앞 공백 무시)가 `ERROR:` 인 마지막 줄(후처리 실패의 `Postprocessing:` 줄 포함)을
      * ①~⑤ 순서로 위부터 대소문자 무시 부분 일치. playlistTotal(재생목록·채널 전체 개수)이 있으면
      * 오류 줄 수를 실패 개수로 Partial. 오류 줄이 없으면 null(종료 코드로 사유를 정하는 것은 호출자).
      */
@@ -21,7 +21,7 @@ object FailureMapper {
         lines: List<String>,
         playlistTotal: Int? = null,
     ): FailureReason? {
-        val errors = lines.filter { it.contains(ERROR) || it.trimStart().startsWith(POSTPROCESSING) }
+        val errors = lines.filter { it.trimStart().let { s -> s.startsWith(ERROR) || s.startsWith(POSTPROCESSING) } }
         if (errors.isEmpty()) return null
         if (playlistTotal != null) return FailureReason.Partial(minOf(errors.size, playlistTotal), playlistTotal)
         return classify(errors.last())
