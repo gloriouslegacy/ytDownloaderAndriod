@@ -41,14 +41,18 @@ class SettingsService(
     private val state = MutableStateFlow(Settings())
     val settings: StateFlow<Settings> = state.asStateFlow()
 
-    /** 시작 때 1회. 없음·읽기 실패 → 기본값, 손상 → 기본값 + `settings.json.bak`, 일부 키 → 그 키만 기본값. */
+    /** 시작 때 1회. 없음 → 기본값, 읽기 실패·손상 → 기본값 + `settings.json.bak`, 일부 키 → 그 키만 기본값. */
     suspend fun load() =
         mutex.withLock {
             val started = clock.now()
             val read = store.read(NAME)
             if (read is IoResult.Err) {
-                val level = if (read.error == IoError.NotFound) LogLevel.Info else LogLevel.Warn
-                log(level, "settings.load", started, false, "error" to read.error, "detail" to read.detail)
+                if (read.error == IoError.NotFound) {
+                    log(LogLevel.Info, "settings.load", started, false, "error" to read.error, "detail" to read.detail)
+                } else {
+                    val backup = store.backup(NAME) is IoResult.Ok
+                    log(LogLevel.Warn, "settings.load", started, false, "error" to read.error, "detail" to read.detail, "backup" to backup)
+                }
                 return@withLock
             }
             val parsed = SettingsRules.parse((read as IoResult.Ok).value)
