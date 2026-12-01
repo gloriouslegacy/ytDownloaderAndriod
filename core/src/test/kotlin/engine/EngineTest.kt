@@ -1,0 +1,206 @@
+package io.github.gloriouslegacy.ytdownloader.engine
+
+import io.github.gloriouslegacy.ytdownloader.fakes.FakeHttp
+import io.github.gloriouslegacy.ytdownloader.fakes.FakeMediaSaver
+import io.github.gloriouslegacy.ytdownloader.fakes.FakeRunner
+import io.github.gloriouslegacy.ytdownloader.fakes.FakeTextStore
+import io.github.gloriouslegacy.ytdownloader.fakes.FakeTools
+import io.github.gloriouslegacy.ytdownloader.fakes.FakeWorkDir
+import io.github.gloriouslegacy.ytdownloader.fakes.RecordingLogger
+import io.github.gloriouslegacy.ytdownloader.fakes.Script
+import io.github.gloriouslegacy.ytdownloader.fakes.VirtualClock
+import io.github.gloriouslegacy.ytdownloader.fakes.entryLine
+import io.github.gloriouslegacy.ytdownloader.fakes.fileLine
+import io.github.gloriouslegacy.ytdownloader.model.FailureReason
+import io.github.gloriouslegacy.ytdownloader.model.ItemId
+import io.github.gloriouslegacy.ytdownloader.model.ItemState
+import io.github.gloriouslegacy.ytdownloader.model.NotificationSpec
+import io.github.gloriouslegacy.ytdownloader.model.Settings
+import io.github.gloriouslegacy.ytdownloader.model.ToolId
+import io.github.gloriouslegacy.ytdownloader.model.ToolsState
+import io.github.gloriouslegacy.ytdownloader.port.IoResult
+import io.github.gloriouslegacy.ytdownloader.port.LogLevel
+import io.github.gloriouslegacy.ytdownloader.port.Paths
+import io.github.gloriouslegacy.ytdownloader.port.Ports
+import io.github.gloriouslegacy.ytdownloader.port.ToolPaths
+import io.github.gloriouslegacy.ytdownloader.rules.Origin
+import io.github.gloriouslegacy.ytdownloader.rules.QueueInput
+import io.github.gloriouslegacy.ytdownloader.rules.SettingsRules
+import io.github.gloriouslegacy.ytdownloader.rules.ToolSources
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Duration
+import java.time.Instant
+import kotlin.test.assertFailsWith
+
+class EngineTest {
+    private val journal = mutableListOf<String>()
+    private val runner = FakeRunner(journal)
+    private val workDir = FakeWorkDir(journal = journal)
+    private val store = FakeTextStore()
+    private val logger = RecordingLogger()
+    private val fakeTools =
+        FakeTools(prepareResult = IoResult.Ok(ALL_TOOLS), installResult = IoResult.Ok(LATEST), sha256Result = IoResult.Ok(HASH))
+
+    /** 기본은 오프라인(모든 요청 404). */
+    private val http = FakeHttp()
+    private var engineScope: CoroutineScope? = null
+
+    @After
+    fun cancelEngine() {
+        engineScope?.cancel()
+    }
+
+    private fun TestScope.engine(): Engine {
+        val ports = Ports(runner, fakeTools, http, store, workDir, FakeMediaSaver(), VirtualClock(testScheduler, NOW), logger)
+        // 엔진 코루틴은 테스트 스케줄러 위 별도 스코프(끝에 취소). io 는 항목 실행 문맥을 가리려고 같은 스케줄러의 다른 디스패처.
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job()).also { engineScope = it }
+        return Engine(ports, PATHS, "1.0.0", scope, StandardTestDispatcher(testScheduler))
+    }
+
+    private fun online() {
+        http.json[ToolSources.YTDLP_LATEST_RELEASE] = IoResult.Ok("""{"tag_name":"$LATEST"}""")
+        http.text[ToolSources.ytDlpSums(LATEST)] = IoResult.Ok("$HASH  yt-dlp\n")
+        http.files[ToolSources.ytDlpDownload(LATEST)] = IoResult.Ok(3_000_000L)
+    }
+
+    private fun ok(id: Long) =
+        Script(
+            listOf(
+                entryLine("""{"_type":"video","id":"v$id","title":"T$id","ext":"mp4"}"""),
+                fileLine("""{"id":"v$id","title":"T$id","ext":"mp4","filepath":"/work/$id/v$id.mp4"}"""),
+            ),
+        )
+
+    private fun Engine.item(id: Long) = queue.value.items.first { it.id == ItemId(id) }
+
+    private fun lastCheck(engine: Engine) = engine.settings.value.ytdlpLastCheck
+
+    @Test
+    fun t10_5_startLoadsThenClearsWorkDirThenPreparesThenAutoChecks() =
+        runTest {
+            workDir.addPartial(ItemId(7), "v7.mp4.part")
+            val engine = engine()
+            engine.start()
+            advanceUntilIdle()
+            assertEquals(1, workDir.deleteAllCount)
+            assertTrue(workDir.partials(ItemId(7)).isEmpty())
+            val steps = setOf("settings.load", "history.load", "workdir.deleteAll", "tools.prepare", "engine.start", "ytdlp.update")
+            assertEquals(
+                listOf("settings.load", "history.load", "workdir.deleteAll", "tools.prepare", "engine.start", "ytdlp.update"),
+                logger.events().filter { it in steps },
+            )
+            assertEquals(ToolsState.Ready, engine.tools.value)
+        }
+
+    @Test
+    fun t10_3_serviceNeededFollowsActiveItemsAndStop() =
+        runTest {
+            runner.enqueue(Script(hold = true), ok(2))
+            val engine = engine()
+            val needed = mutableListOf<Boolean>()
+            val notes = mutableListOf<NotificationSpec>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { engine.serviceNeeded.toList(needed) }
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { engine.notifications.toList(notes) }
+            engine.start()
+            advanceUntilIdle()
+            engine.enqueue("https://youtu.be/u1\nhttps://youtu.be/u2", Origin.App)
+            advanceUntilIdle()
+            engine.command(QueueInput.StopAll)
+            advanceUntilIdle()
+            assertEquals(ItemState.Waiting, engine.item(2).state)
+            engine.command(QueueInput.Resume)
+            advanceUntilIdle()
+            assertTrue(engine.item(2).state is ItemState.Done)
+            assertEquals(listOf(false, true, false, true, false), needed)
+            // 알림 구독이 큐 시작보다 먼저라 큐 종료 이벤트를 놓치지 않는다.
+            assertEquals(NotificationSpec.Drained(1, 0), notes.last())
+        }
+
+    @Test
+    fun f2_firstRunChecksRightAfterToolsReadyAndSavesCheckTime() =
+        runTest {
+            online()
+            val engine = engine()
+            engine.start()
+            advanceUntilIdle()
+            assertEquals(ToolSources.YTDLP_LATEST_RELEASE, http.requests.first())
+            assertEquals(listOf("/files/yt-dlp.staged"), fakeTools.installed)
+            assertEquals(
+                LATEST,
+                engine.toolVersions.value
+                    ?.versions
+                    ?.get(ToolId.YtDlp),
+            )
+            assertEquals(NOW.toEpochMilli(), lastCheck(engine))
+            assertEquals(ToolsState.Ready, engine.tools.value)
+        }
+
+    @Test
+    fun f2_offlineFirstRunLogsOnlyAndKeepsCheckTimeUnset() =
+        runTest {
+            val engine = engine()
+            engine.start()
+            advanceUntilIdle()
+            val update = logger.entries.single { it.event == "ytdlp.update" }
+            assertEquals(UpdateFailure.Network, update.fields["reason"])
+            assertNull(lastCheck(engine))
+            assertTrue(store.writes.none { it.first == SettingsService.NAME })
+            assertEquals(ToolsState.Ready, engine.tools.value)
+        }
+
+    @Test
+    fun f2_recentCheckInSavedSettingsSkipsRequest() =
+        runTest {
+            online()
+            val recent = NOW.minus(Duration.ofHours(1)).toEpochMilli()
+            store.files[SettingsService.NAME] = SettingsRules.encode(Settings(ytdlpLastCheck = recent))
+            val engine = engine()
+            engine.start()
+            advanceUntilIdle()
+            assertTrue(http.requests.isEmpty())
+            assertEquals(recent, lastCheck(engine))
+        }
+
+    @Test
+    fun unexpectedRunCrashFailsItemInsteadOfStayingRunning() =
+        runTest {
+            // 대본이 없으면 FakeRunner.run 이 예외를 던진다(DownloadJob 의 예상 밖 예외 흉내).
+            val engine = engine()
+            engine.start()
+            advanceUntilIdle()
+            engine.enqueue("https://youtu.be/u1", Origin.App)
+            advanceUntilIdle()
+            assertEquals(ItemState.Failed(FailureReason.Raw("internal error"), keepPartial = true), engine.item(1).state)
+            val crash = logger.entries.single { it.event == "engine.crash" }
+            assertEquals(LogLevel.Error, crash.level)
+            assertEquals(1L, crash.fields["item"])
+        }
+
+    @Test
+    fun commandRejectsInternalInputs() =
+        runTest {
+            val engine = engine()
+            assertFailsWith<IllegalArgumentException> { engine.command(QueueInput.ToolGateStart) }
+        }
+
+    private companion object {
+        const val LATEST = "2026.11.20"
+        val HASH = "0123456789abcdef".repeat(4)
+        val NOW: Instant = Instant.parse("2026-12-01T00:00:00Z")
+        val PATHS = Paths("/files", "/work", ToolPaths("/t/ffmpeg", "/t/qjs"))
+    }
+}
