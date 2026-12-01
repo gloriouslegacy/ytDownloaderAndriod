@@ -124,6 +124,17 @@ class FakesTest {
         }
 
     @Test
+    fun findReturnsUriOnlyForExisting() =
+        runTest {
+            val media = FakeMediaSaver(mutableSetOf("Movies/ytDownloader" to "a.mp4"))
+            assertEquals(IoResult.Ok("content://fake/existing/a.mp4"), media.find("Movies/ytDownloader", "a.mp4"))
+            assertEquals(IoResult.Ok(null), media.find("Movies/ytDownloader", "b.mp4"))
+            val uri = (media.save("/work/7/b.mp4", "Movies/ytDownloader", "b.mp4", "video/mp4") as IoResult.Ok).value
+            assertEquals(IoResult.Ok(uri), media.find("Movies/ytDownloader", "b.mp4"))
+            assertEquals(IoResult.Ok(null), media.find("Music/ytDownloader", "b.mp4"))
+        }
+
+    @Test
     fun toolsAndHttpAnswerFromTables() =
         runTest {
             val v = ToolVersions(mapOf(ToolId.YtDlp to "2026.11.01"))

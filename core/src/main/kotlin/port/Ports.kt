@@ -113,6 +113,12 @@ interface MediaSaver {
         name: String,
     ): IoResult<Boolean>
 
+    /** exists 와 같은 판정. Ok(null) 은 없음, 있으면 이 앱이 만든 그 파일의 content uri(F8 "이미 있음" [열기]). */
+    suspend fun find(
+        rel: String,
+        name: String,
+    ): IoResult<String?>
+
     /** Ok 값은 저장된 항목의 uri 문자열. */
     suspend fun save(
         file: String,

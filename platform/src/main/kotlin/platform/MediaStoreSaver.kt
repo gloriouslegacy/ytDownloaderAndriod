@@ -1,6 +1,7 @@
 package io.github.gloriouslegacy.ytdownloader.platform
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.ContentValues
 import android.net.Uri
 import android.provider.MediaStore
@@ -44,6 +45,20 @@ internal class MediaStoreSaver(
                 resolver.query(collectionOf(rel), arrayOf(MediaColumns._ID), SELECT_BY_PATH, arrayOf(rel, name), null)?.use {
                     it.moveToFirst()
                 } ?: throw IOException("query returned null")
+            }
+        }
+
+    override suspend fun find(
+        rel: String,
+        name: String,
+    ): IoResult<String?> =
+        runIo(logger, fields("find")) {
+            mediaCall {
+                val collection = collectionOf(rel)
+                val cursor =
+                    resolver.query(collection, arrayOf(MediaColumns._ID), SELECT_BY_PATH, arrayOf(rel, name), null)
+                        ?: throw IOException("query returned null")
+                cursor.use { if (it.moveToFirst()) ContentUris.withAppendedId(collection, it.getLong(0)).toString() else null }
             }
         }
 

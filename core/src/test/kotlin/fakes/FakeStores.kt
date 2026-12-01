@@ -116,6 +116,15 @@ class FakeMediaSaver(
         name: String,
     ): IoResult<Boolean> = IoResult.Ok(rel to name in existing)
 
+    /** 저장한 파일은 그 uri, 미리 채운 파일은 `content://fake/existing/<name>`, 없으면 null. */
+    override suspend fun find(
+        rel: String,
+        name: String,
+    ): IoResult<String?> {
+        if (rel to name !in existing) return IoResult.Ok(null)
+        return IoResult.Ok(saved.lastOrNull { it.rel == rel && it.name == name }?.uri ?: "content://fake/existing/$name")
+    }
+
     override suspend fun save(
         file: String,
         rel: String,
