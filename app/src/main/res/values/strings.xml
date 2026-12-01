@@ -1,4 +1,157 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ytDownloader</string>
+
+    <!-- 공통 -->
+    <string name="common_cancel">Cancel</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_allow">Allow</string>
+    <string name="common_open_release">Open Release Page</string>
+    <string name="common_notif_off">Notifications are off. Allow them to see progress in the status bar.</string>
+    <string name="common_up_to_date">You\'re on the latest version</string>
+
+    <!-- 내비게이션 -->
+    <string name="nav_queue">Queue</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_back">Back</string>
+
+    <!-- 메인: 배너(F1·F10·F12) -->
+    <string name="main_tools_preparing">Preparing tools…</string>
+    <string name="main_tools_failed">Couldn\'t prepare tools: %1$s</string>
+    <string name="main_tools_ready">Ready</string>
+    <string name="main_app_update">New version v%1$s available</string>
+
+    <!-- 메인: 입력(F3) -->
+    <string name="main_url_label">URL</string>
+    <string name="main_url_hint">Enter one URL per line</string>
+    <string name="main_paste">Paste</string>
+    <string name="main_options">Options</string>
+    <string name="main_add_queue">Add to Queue</string>
+
+    <!-- 포맷(F3·F4·F9) -->
+    <string name="format_label">Format</string>
+    <string name="format_group_video">Video (mp4)</string>
+    <string name="format_group_audio">Audio</string>
+    <string name="format_best">Best</string>
+    <string name="format_1080">1080p</string>
+    <string name="format_720">720p</string>
+    <string name="format_480">480p</string>
+    <string name="format_mp3">mp3</string>
+    <string name="format_audio">Original audio</string>
+    <string name="format_flac">FLAC</string>
+    <string name="format_video_option">%1$s (mp4)</string>
+
+    <!-- 옵션(F3·F9) -->
+    <string name="opt_subs">Subtitles</string>
+    <string name="opt_subs_lang">Subtitle language</string>
+    <string name="opt_thumb">Thumbnail</string>
+    <string name="opt_structured">Organize into folders</string>
+    <string name="opt_max_n">Max items per playlist/channel</string>
+    <string name="opt_single">Single video only</string>
+    <string name="error_max_n_range">Enter a number from 1 to 999</string>
+    <string name="error_subs_lang">Use 2–10 letters or hyphens</string>
+
+    <!-- 입력 경고(F3·F4) -->
+    <string name="warn_not_url">Skipped %1$d line(s) that aren\'t URLs</string>
+    <string name="warn_duplicate">Skipped %1$d URL(s) already in the queue</string>
+    <string name="warn_over_limit">Up to 10,000 lines can be added at once. The remaining %1$d line(s) were left in the box.</string>
+
+    <!-- 큐(F5·F7) -->
+    <string name="queue_summary">%1$d waiting · %2$d running · %3$d failed</string>
+    <string name="queue_stop_all">Stop All</string>
+    <string name="queue_resume">Resume</string>
+    <string name="queue_clear_done">Clear Finished</string>
+    <string name="queue_skip">Skip</string>
+    <string name="queue_state_waiting">Waiting</string>
+    <string name="queue_state_done">Done</string>
+    <string name="queue_state_done_exists">Done · Already exists</string>
+    <string name="queue_state_skipped">Skipped</string>
+    <string name="queue_state_failed">Failed · %1$s</string>
+    <string name="queue_eta">%1$s left</string>
+    <string name="stage_downloading">Downloading</string>
+    <string name="stage_converting">Converting</string>
+    <string name="stage_saving">Saving</string>
+    <string name="log_title">Log</string>
+    <string name="log_copy">Copy</string>
+
+    <!-- 실패 사유(F5·F6·F10) -->
+    <string name="reason_unavailable">Video unavailable: %1$s</string>
+    <string name="reason_login_required">This video requires sign-in</string>
+    <string name="reason_no_space">Not enough storage space</string>
+    <string name="reason_postprocess">Conversion failed</string>
+    <string name="reason_tool_missing">Tools are missing. Prepare them again in Settings &gt; Tools.</string>
+    <string name="reason_save_failed">Couldn\'t save the file</string>
+    <string name="reason_system_limit">Stopped by a system limit</string>
+    <string name="reason_partial">%2$d of %1$d failed</string>
+    <string name="reason_raw">%1$s</string>
+
+    <!-- 도구 준비 실패(F1) -->
+    <string name="tool_fail_unpack">Couldn\'t unpack the tools</string>
+    <string name="tool_fail_version">Couldn\'t run the tools</string>
+
+    <!-- yt-dlp 업데이트 실패(F2) -->
+    <string name="update_fail_network">Can\'t connect to the network</string>
+    <string name="update_fail_bad_release">Couldn\'t read the release info</string>
+    <string name="update_fail_checksum">Couldn\'t verify the downloaded file</string>
+    <string name="update_fail_install">Couldn\'t replace yt-dlp</string>
+    <string name="update_fail_needs_new_app">A newer app version is needed to update yt-dlp</string>
+
+    <!-- 설정(F1·F2·F9·F10·F12) -->
+    <string name="settings_defaults">Download defaults</string>
+    <string name="settings_default_format">Default format</string>
+    <string name="settings_notif">Notifications</string>
+    <string name="settings_notif_switch">Done and failure alerts</string>
+    <string name="settings_tools">Tools</string>
+    <string name="settings_update_now">Update Now</string>
+    <string name="settings_checked_now">Checked just now</string>
+    <string name="settings_checked_at">Checked %1$s</string>
+    <string name="settings_checked_never">Not checked yet</string>
+    <string name="settings_update_busy">Can\'t update while downloading</string>
+    <string name="settings_update_failed">Couldn\'t update: %1$s</string>
+    <string name="settings_reprepare">Prepare Tools Again</string>
+    <string name="settings_reprepare_busy">Can\'t prepare tools again while downloading</string>
+    <string name="settings_app_info">App info</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_check_update">Check for Updates</string>
+    <string name="settings_app_new_version">New version v%1$s is available</string>
+    <string name="settings_app_check_failed">Couldn\'t check for updates</string>
+    <string name="toast_settings_save_failed">Couldn\'t save settings</string>
+
+    <!-- 기록(F8) -->
+    <string name="history_clear_all">Clear All</string>
+    <string name="history_result_success">Success</string>
+    <string name="history_missing">File not found</string>
+    <string name="history_empty">No history yet</string>
+    <string name="history_menu">Menu</string>
+    <string name="history_menu_share">Share</string>
+    <string name="history_menu_requeue">Add to Queue Again</string>
+    <string name="history_clear_title">Clear all history?</string>
+    <string name="history_clear_body">Downloaded files won\'t be deleted.</string>
+    <string name="toast_no_app">No app can open this file</string>
+    <string name="toast_open_folder">Open %1$s in the Files app</string>
+    <string name="toast_history_save_failed">Couldn\'t save history</string>
+
+    <!-- 공유 시트(F4) -->
+    <string name="share_url_count">Found %1$d URL(s)</string>
+    <string name="share_url_more">and %1$d more</string>
+    <string name="share_start">Start</string>
+    <string name="share_open_app">Open App</string>
+    <string name="share_tools_preparing">Preparing tools…</string>
+    <string name="share_tools_failed">Couldn\'t prepare tools. Open the app and tap [Retry].</string>
+    <string name="toast_share_added">Added %1$d to the queue</string>
+    <string name="toast_share_no_url">No URL found in the shared content</string>
+
+    <!-- 알림(F10) -->
+    <string name="notif_channel_progress">Download progress</string>
+    <string name="notif_channel_result">Download results</string>
+    <string name="notif_starting">Starting download…</string>
+    <string name="notif_progress">Downloading · %1$s %2$d%%</string>
+    <string name="notif_progress_no_pct">Downloading · %1$s</string>
+    <string name="notif_progress_more">%1$d more waiting</string>
+    <string name="notif_stop">Stop</string>
+    <string name="notif_done">Download complete: %1$s</string>
+    <string name="notif_failed">Download failed: %1$s</string>
+    <string name="notif_drained">All downloads finished (done %1$d · failed %2$d)</string>
 </resources>

@@ -6,7 +6,13 @@ complexity:
   LargeClass:
     active: false
 
+performance:
+  SpreadOperator:
+    excludes: ['**/app/src/main/kotlin/ui/Texts.kt'] # 개수가 정해지지 않은 포맷 인자를 stringResource 로 넘김(UI 1회 호출, 성능 무관)
+
 naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable'] # Compose 관례: Composable 은 대문자 시작
   InvalidPackageDeclaration:
     # 소스 폴더는 패키지 루트 기준(폴더 생략 관례): core/src/main/kotlin/rules/X.kt → <root>.rules
     rootPackage: 'io.github.gloriouslegacy.ytdownloader'
