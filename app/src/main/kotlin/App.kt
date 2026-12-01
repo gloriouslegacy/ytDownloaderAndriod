@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import io.github.gloriouslegacy.ytdownloader.engine.Engine
 import io.github.gloriouslegacy.ytdownloader.platform.PlatformPorts
+import io.github.gloriouslegacy.ytdownloader.service.AndroidServiceStarter
+import io.github.gloriouslegacy.ytdownloader.service.Notifier
+import io.github.gloriouslegacy.ytdownloader.service.ServiceController
 import io.github.gloriouslegacy.ytdownloader.system.Opener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +20,9 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // 알림 구독을 엔진 시작보다 먼저(SharedFlow 는 지난 값을 다시 주지 않는다)
+        container.notifier.start(container.scope)
+        container.serviceController.start(container.scope)
         container.engine.start()
     }
 }
@@ -31,4 +37,8 @@ class AppContainer(
 
     /** 화면·알림이 함께 쓰는 Intent 실행기(system/Opener). */
     val opener = Opener(ports.logger)
+
+    /** F10·D8: 앱 스코프에서 알림 전달·서비스 시작/종료(App.onCreate 가 start). */
+    val notifier = Notifier(context, engine, opener, ports.logger)
+    val serviceController = ServiceController(engine.serviceNeeded, AndroidServiceStarter(context), ports.logger)
 }
