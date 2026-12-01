@@ -173,3 +173,15 @@ F5(큐 실행·사유 매핑·이어받기·잔존 0)·F6(파일명·폴더·이
 - ⑦ 채널 루트 평면 항목(A4) **영상**: `@jawed` → `Downloading all uploads of the channel`, 항목 `_type=url`·`watch?v=` URL, `playlist_title="jawed - Videos"`. 채널 ENTRY 에는 `uploader`·`channel` 이 없고 `playlist_uploader`·`playlist_channel` 만 있음(D3 업로더 우선순위로 충족). [추정] 탭이 여러 개인 채널도 같은 "all uploads" 경로 — 미측정.
 - ⑧ 2차 `-i` 일부 실패 뒤 계속 **통과**: 첫 URL `ERROR: … This video is unavailable` 뒤 다음 URL 다운로드·FILE 출력. 공식판 FILE 2/2, 동봉판은 셋째 영상이 `HTTP Error 403`(형식 `251-20`, 동봉판 문제)로 FILE 1/2 — 계속 진행 자체는 같음. 일부 실패면 종료 코드≠0 이라 라이브러리 `execute` 가 `YoutubeDLException` 을 던짐(줄 콜백은 이미 전달됨) → P1 `LibraryYtDlpRunner` 는 예외를 `Exit.Code` 로 번역하고 받은 마커를 버리지 않아야 함.
 - 덤: 평면 실행 시간 재생목록 약 3.0초·채널 약 2.3~3.0초(D2 의 2~4초 [추정] 확인). `n_entries` 는 전체(29)가 아니라 `--playlist-end` 로 자른 수(3). 동봉판은 매 실행 `older than 90 days` 경고 4줄. D6 `--cache-dir` 효과는 이번에 재지 않음.
+
+## 결과 (P6 스모크)
+- 환경(2026-12-01): emu36(AVD `od_api36` x86_64 API 36, `-no-window -no-audio`), `./gradlew :platform:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.gloriouslegacy.ytdownloader.platform.EndToEndSmokeTest` 1회 — 1 tests / 0 failed(약 37초). 실제 `Engine(PlatformPorts.create(ctx), PlatformPorts.paths(ctx), "smoke")`, URL `jNQXAC9IVRw`, 기본 설정(BEST) → AUDIO. 앞뒤로 설정·기록·작업 폴더·같은 제목 MediaStore 행을 지움. 근거 로그 `/tmp/claude-1000/-home-noname-work-ytDownloaderAndriod/fe5cd953-0dda-4025-9418-b04da3e69d03/scratchpad/p6_emu36_logcat.txt`(태그 `ytd`·`ytd-smoke`, scratchpad 라 재부팅 시 사라짐).
+- 도구 준비(F1) **통과** 2.9초: Ready, yt-dlp 2025.11.12(동봉)·ffmpeg/ffprobe 7.1.1·QuickJS 2025-04-26.
+- 단일 영상 BEST(F6) **통과** 12.6초: `Done(alreadyExists=false)`, `Movies/ytDownloader/Me at the zoo [best].mp4`, MediaStore 행 `video/mp4` 475,957바이트·isAlive true.
+- 기록(F8) **통과**: 1건, failure=null, location 있음(uri 포함).
+- 작업 폴더 비움 **통과**: `RunFinished` 효과 `DeletePartials` 뒤 `noBackupFilesDir/work/` 아래 0개.
+- 같은 URL 재추가(F6 이미 있음) **통과** 8.8초: `Done(alreadyExists=true, uri=null)`. yt-dlp 시작 약 5.8초 뒤 `item.exists` → 실행 취소 → reap 3.0초(targets=1, forced_kill=0, leftover=0).
+- AUDIO(F6) **통과** 12.1초: `Music/ytDownloader/Me at the zoo [audio].opus`(`audio/ogg`, 247,109바이트, isAlive true) — opus 경로, mka 는 이번에 안 나옴.
+- 진행 표시(F7) **통과**: Running 관측 BEST 6회·AUDIO 5회, 단계 `Downloading`·`Converting`, 최대 100.0%, 첫 값은 `progress=null`(불확정). `Saving` 단계는 관측 못 함(저장이 짧아 상태 수집 사이에 끝난 것으로 [추정]).
+- 정리: 테스트가 만든 행 2개(video·audio)를 uri 로 지운 뒤 같은 제목 조회 0건.
+- 덤(관찰): 시작 직후 yt-dlp 자동 확인(F2)이 최신 2026.11.23 을 받고 sha256 까지 했지만 첫 항목이 이미 실행 중이라 `ToolGateDenied` → `result=Denied checkSaved=false`(다음 시작 때 다시 받음). 이미 있음 항목도 기록에 1건 추가됨(기록 3건). reap 은 대상이 SIGTERM 에 끝나도 3초를 다 기다림.
