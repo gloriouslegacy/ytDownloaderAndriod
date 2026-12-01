@@ -112,4 +112,27 @@ class NotificationRulesTest {
             )
         assertEquals(listOf(NotificationSpec.Progress("A", 0.0, 0), NotificationSpec.Progress("A", 1.0, 0)), specs)
     }
+
+    // T7.4 force(항목·단계·n·제목 바뀜)면 1초 안이라도 보내고 기준 시각을 다시 잡는다
+    @Test
+    fun forcedProgressBypassesThrottleAndResetsBase() {
+        val specs =
+            run(
+                listOf(
+                    NotifyEvent.ProgressTick("A", 10.0, 1, now = 0),
+                    NotifyEvent.ProgressTick("B", 0.0, 0, now = 300, force = true),
+                    NotifyEvent.ProgressTick("B", 5.0, 0, now = 900),
+                    NotifyEvent.ProgressTick("B", 9.0, 0, now = 1300),
+                ),
+                notifyOn = false,
+            )
+        assertEquals(
+            listOf(
+                NotificationSpec.Progress("A", 10.0, 1),
+                NotificationSpec.Progress("B", 0.0, 0),
+                NotificationSpec.Progress("B", 9.0, 0),
+            ),
+            specs,
+        )
+    }
 }
