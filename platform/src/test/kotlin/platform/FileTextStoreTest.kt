@@ -1,4 +1,4 @@
-package io.github.gloriouslegacy.ytdownloader
+package io.github.gloriouslegacy.ytdownloader.platform
 
 import io.github.gloriouslegacy.ytdownloader.port.IoError
 import io.github.gloriouslegacy.ytdownloader.port.IoResult

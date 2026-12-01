@@ -1,4 +1,4 @@
-package io.github.gloriouslegacy.ytdownloader
+package io.github.gloriouslegacy.ytdownloader.platform
 
 import android.util.Log
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
