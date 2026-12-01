@@ -276,4 +276,18 @@ class QueueEngineTest {
             assertEquals(1, engine.add(urls(1)).added)
             assertFalse(engine.start())
         }
+
+    @Test
+    fun toolGateIsReleasedWhenStartCallerIsCancelledWhileWaiting() =
+        runTest {
+            runner.enqueue(hold)
+            val engine = started()
+            // 즉시 실행돼 ToolGateStart 를 보내고 응답 대기에서 멈춘다(액터는 아직 안 돎).
+            val caller = launch(UnconfinedTestDispatcher(testScheduler)) { engine.start() }
+            caller.cancel()
+            advanceUntilIdle()
+            assertTrue(caller.isCancelled)
+            assertFalse(engine.queue.value.toolGate)
+            assertEquals(EnqueueOutcome(1, emptyList(), rejected = false), engine.add(urls(1)))
+        }
 }
