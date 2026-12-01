@@ -37,7 +37,8 @@ object NotificationRules {
             }
             is NotifyEvent.ProgressTick -> {
                 val last = state.lastProgressAt
-                if (last != null && event.now - last < PROGRESS_MIN_INTERVAL_MS) {
+                // 시계가 과거로 가면(now < last) 통과시켜 기준을 다시 잡는다
+                if (last != null && event.now >= last && event.now - last < PROGRESS_MIN_INTERVAL_MS) {
                     NotifyDecision(state, emptyList())
                 } else {
                     val spec = NotificationSpec.Progress(event.title, event.percent, event.waiting)
