@@ -6,6 +6,8 @@ import io.github.gloriouslegacy.ytdownloader.model.ItemId
 import io.github.gloriouslegacy.ytdownloader.model.ItemOptions
 import io.github.gloriouslegacy.ytdownloader.model.ItemState
 import io.github.gloriouslegacy.ytdownloader.model.Location
+import io.github.gloriouslegacy.ytdownloader.model.Progress
+import io.github.gloriouslegacy.ytdownloader.model.Stage
 import io.github.gloriouslegacy.ytdownloader.model.Subs
 import io.github.gloriouslegacy.ytdownloader.rules.QueueEffect.AddHistory
 import io.github.gloriouslegacy.ytdownloader.rules.QueueEffect.CancelRun
@@ -160,6 +162,58 @@ class QueueMachineTest {
             assertTrue(t.effects.contains(DeletePartials(id1)))
             assertTrue(t.effects.none { it is KeepPartials })
         }
+    }
+
+    @Test
+    fun t5_6_downloadStageFailureDeletesPartialsForNoSpaceLoginUnavailablePostprocess() {
+        val base = add(1).state
+        val deleted =
+            listOf(FailureReason.NoSpace, FailureReason.LoginRequired, FailureReason.Unavailable("gone"), FailureReason.Postprocess)
+        for (reason in deleted) {
+            val t = base.then(failed(id1, FailStage.Download, reason))
+            assertEquals(ItemState.Failed(reason, keepPartial = false), t.state.stateOf(id1))
+            assertTrue(t.effects.contains(DeletePartials(id1)))
+            assertTrue(t.effects.none { it is KeepPartials })
+        }
+        val partial = base.then(failed(id1, FailStage.Download, FailureReason.Partial(1, 3)))
+        assertEquals(ItemState.Failed(FailureReason.Partial(1, 3), keepPartial = true), partial.state.stateOf(id1))
+        assertTrue(partial.effects.contains(KeepPartials(id1)))
+    }
+
+    @Test
+    fun t5_6_doneDeletesPartialsBeforeHistory() {
+        val (s, fx) = add(1).state.then(done(id1))
+        assertEquals(listOf(DeletePartials(id1), AddHistory(s.items[0])), fx.filter { it is DeletePartials || it is AddHistory })
+    }
+
+    @Test
+    fun t5_1_progressedUpdatesRunningAndTitleWithoutEffects() {
+        val base = add(2).state
+        val running = ItemState.Running(Progress(42.0, 1000, 5), Stage.Converting, n = 2, m = 3)
+        val (s, fx) = base.then(QueueInput.Progressed(id1, 1, running, "Title"))
+        assertEquals(running, s.stateOf(id1))
+        assertEquals("Title", s.items[0].title)
+        assertTrue(fx.isEmpty())
+
+        val kept = s.then(QueueInput.Progressed(id1, 1, running.copy(n = 3), title = null)).state
+        assertEquals("Title", kept.items[0].title)
+        assertEquals(3, (kept.stateOf(id1) as ItemState.Running).n)
+    }
+
+    @Test
+    fun t5_1_progressedFromOtherAttemptOrItemIsIgnored() {
+        val running = ItemState.Running(Progress(10.0, null, null), Stage.Downloading, n = null, m = null)
+        val base = add(2).state
+        for (input in listOf(QueueInput.Progressed(id1, 2, running, "x"), QueueInput.Progressed(id2, 1, running, "x"))) {
+            val (s, fx) = base.then(input)
+            assertEquals(base, s)
+            assertTrue(fx.isEmpty())
+        }
+
+        val skipped = base.then(QueueInput.Skip(id1)).state
+        val (late, lateFx) = skipped.then(QueueInput.Progressed(id1, 1, running, "x"))
+        assertEquals(skipped, late)
+        assertTrue(lateFx.isEmpty())
     }
 
     @Test
