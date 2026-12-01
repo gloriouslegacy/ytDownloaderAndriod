@@ -190,7 +190,8 @@ class DownloadJobTest {
             media.existing += "Movies/ytDownloader/" to "Lo-fi Mix [best].mp4"
             runner.enqueue(Script(listOf(single()), hold = true))
             val result = job().run(item())
-            assertEquals(RunResult.Done(true, Location("Movies/ytDownloader/Lo-fi Mix [best].mp4", null)), result)
+            val uri = "content://fake/existing/Lo-fi Mix [best].mp4"
+            assertEquals(RunResult.Done(true, Location("Movies/ytDownloader/Lo-fi Mix [best].mp4", uri)), result)
             assertEquals(listOf("item-7-1-p1"), runner.cancels)
             assertTrue(media.saved.isEmpty())
         }
@@ -201,7 +202,8 @@ class DownloadJobTest {
         runTest {
             media.existing += "Music/ytDownloader/" to "Lo-fi Mix [audio].opus"
             runner.enqueue(Script(listOf(single(extra = ""","acodec":"opus"""")), hold = true))
-            assertEquals(RunResult.Done(true, Location("Music/ytDownloader/Lo-fi Mix [audio].opus", null)), job().run(item(Format.AUDIO)))
+            val uri = "content://fake/existing/Lo-fi Mix [audio].opus"
+            assertEquals(RunResult.Done(true, Location("Music/ytDownloader/Lo-fi Mix [audio].opus", uri)), job().run(item(Format.AUDIO)))
         }
 
     // 저장 직전 재확인(안전망): ENTRY 로 판정 못 해도 FILE 의 이름이 이미 있으면 저장하지 않는다
@@ -210,7 +212,8 @@ class DownloadJobTest {
         runTest {
             media.existing += "Movies/ytDownloader/" to "Lo-fi Mix [best].mp4"
             val result = run(entryLine("""{"_type":null}"""), file())
-            assertEquals(RunResult.Done(true, Location("Movies/ytDownloader/Lo-fi Mix [best].mp4", null)), result)
+            val uri = "content://fake/existing/Lo-fi Mix [best].mp4"
+            assertEquals(RunResult.Done(true, Location("Movies/ytDownloader/Lo-fi Mix [best].mp4", uri)), result)
             assertTrue(media.saved.isEmpty())
             assertTrue(runner.cancels.isEmpty())
         }

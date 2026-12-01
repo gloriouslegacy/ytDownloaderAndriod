@@ -263,7 +263,7 @@ class DownloadJob(
             }
             report(running, entry.title ?: title)
             val hit = saver.existing(SaveTarget.candidates(entry, options, target)) ?: return
-            existed = Location(hit.rel + hit.name, null)
+            existed = saver.existedAt(hit)
             ports.logger.log(LogLevel.Info, "item.exists", corr + mapOf("run" to id, "rel" to hit.rel))
             ports.runner.cancel(id)
         }

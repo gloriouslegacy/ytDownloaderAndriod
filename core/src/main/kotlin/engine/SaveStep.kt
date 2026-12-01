@@ -44,6 +44,16 @@ internal class SaveStep(
     /** 후보 중 이미 있는 첫 대상, 없으면 null. 확인 실패는 없음으로 보고 받는다(저장 직전 재확인이 안전망). */
     suspend fun existing(candidates: List<Target>): Target? = candidates.firstOrNull { exists(it) }
 
+    /** 이미 있는 대상의 위치(F8 [열기]). uri 조회 실패는 uri=null 로 받는다(폴더 열기로 대체). */
+    suspend fun existedAt(target: Target): Location {
+        val uri =
+            when (val r = media.find(target.rel, target.name)) {
+                is IoResult.Ok -> r.value
+                is IoResult.Err -> null.also { log(LogLevel.Warn, "media.find", "ok" to false, "error" to r.error, "detail" to r.detail) }
+            }
+        return Location(target.rel + target.name, uri)
+    }
+
     suspend fun save(
         file: RunMarker.File,
         options: ItemOptions,
@@ -54,7 +64,7 @@ internal class SaveStep(
                 ?: return fail("outside_workdir", file.filepath)
         if ('\u0000' in path || path.endsWith('/')) return fail("bad_name", path)
         val target = SaveTarget.target(file, options, folder) ?: return fail("no_ext", path)
-        if (exists(target)) return SaveOutcome.Existed(Location(target.rel + target.name, null))
+        if (exists(target)) return SaveOutcome.Existed(existedAt(target))
         val location = Location(target.rel + target.name, null)
         val started = clock.now()
         // shortcut: 저장 성공 뒤 작업 파일을 바로 지우지 않는다(WorkDir 에 파일 1개 삭제 포트 없음) — 항목 끝의 DeletePartials 효과가 지운다.
