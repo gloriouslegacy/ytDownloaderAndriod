@@ -61,11 +61,18 @@ class EngineTest {
     private val workDir = FakeWorkDir(journal = journal)
     private val store = FakeTextStore()
     private val logger = RecordingLogger()
-    private val fakeTools =
-        FakeTools(prepareResult = IoResult.Ok(ALL_TOOLS), installResult = IoResult.Ok(LATEST), sha256Result = IoResult.Ok(HASH))
 
     /** 기본은 오프라인(모든 요청 404). */
     private val http = FakeHttp()
+
+    // staged 는 한 번이라도 받은 뒤에만 있다.
+    private val fakeTools =
+        FakeTools(
+            prepareResult = IoResult.Ok(ALL_TOOLS),
+            installResult = IoResult.Ok(LATEST),
+            sha256Result = IoResult.Ok(HASH),
+            exists = { path -> http.downloads.any { it.second == path } },
+        )
     private var engineScope: CoroutineScope? = null
 
     @After
@@ -162,6 +169,36 @@ class EngineTest {
             )
             assertEquals(NOW.toEpochMilli(), lastCheck(engine))
             assertEquals(ToolsState.Ready, engine.tools.value)
+        }
+
+    @Test
+    fun f2_deniedUpdateInstallsWhenQueueDrains() =
+        runTest {
+            // D4: 받는 동안 항목이 진행 중이면 교체 거부, 큐가 비면(Drained) 남긴 staged 로 교체·시각 저장.
+            online()
+            val downloaded = CompletableDeferred<Unit>()
+            val slow =
+                object : Http by http {
+                    override suspend fun download(
+                        url: String,
+                        dest: String,
+                    ): IoResult<Long> = http.download(url, dest).also { downloaded.await() }
+                }
+            runner.enqueue(Script(hold = true))
+            val engine = engine(httpPort = slow)
+            engine.start()
+            advanceUntilIdle()
+            engine.enqueue("https://youtu.be/u1", Origin.App)
+            advanceUntilIdle()
+            assertTrue(engine.item(1).state is ItemState.Running)
+            downloaded.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(fakeTools.installed.isEmpty())
+            assertNull(lastCheck(engine))
+            engine.command(QueueInput.Skip(ItemId(1)))
+            advanceUntilIdle()
+            assertEquals(listOf("/files/yt-dlp.staged"), fakeTools.installed)
+            assertEquals(NOW.toEpochMilli(), lastCheck(engine))
         }
 
     @Test

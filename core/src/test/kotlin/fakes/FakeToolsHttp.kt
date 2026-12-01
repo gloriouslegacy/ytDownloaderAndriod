@@ -13,6 +13,8 @@ class FakeTools(
     var installResult: IoResult<String> = IoResult.Ok(""),
     var resetResult: IoResult<Unit> = IoResult.Ok(Unit),
     var sha256Result: IoResult<String> = IoResult.Ok(""),
+    /** 파일 유무. 없는 파일의 sha256 은 Err(NotFound)(LibraryTools 처럼). */
+    private val exists: (String) -> Boolean = { true },
 ) : Tools {
     var prepareCount = 0
         private set
@@ -26,7 +28,7 @@ class FakeTools(
 
     override suspend fun installYtDlp(staged: String): IoResult<String> = installResult.also { installed += staged }
 
-    override suspend fun sha256(path: String): IoResult<String> = sha256Result
+    override suspend fun sha256(path: String): IoResult<String> = if (exists(path)) sha256Result else IoResult.Err(IoError.NotFound, path)
 
     override suspend fun reset(): IoResult<Unit> = resetResult.also { resetCount++ }
 }

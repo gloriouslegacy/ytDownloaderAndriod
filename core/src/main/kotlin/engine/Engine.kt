@@ -23,12 +23,14 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -128,6 +130,10 @@ class Engine(
             // F12: 도구 준비·yt-dlp 확인과 무관하게 형제 코루틴으로 1회 — 실패는 AppUpdateCheck 가 로그만 남기고 시작 흐름을 막지 않는다.
             engineScope.launch { appUpdate.check(manual = false) }
             notifyDriver.begin()
+            // F2 D4: 큐가 비면 거부로 남긴 staged 교체. 설치 검증 동안 events 수집을 막지 않게(밀리면 큐 액터가 기다림) 따로 launch.
+            engineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                events.filterIsInstance<QueueEvent.Drained>().collect { engineScope.launch { updater.installPending(queueEngine) } }
+            }
             queueEngine.begin()
             toolsService.prepare()
             val ms = Duration.between(started, ports.clock.now()).toMillis()

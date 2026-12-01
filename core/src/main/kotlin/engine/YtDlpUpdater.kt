@@ -72,6 +72,9 @@ class YtDlpUpdater(
     private val seq = AtomicInteger()
     private var failedTag: String? = null
     private var verifyFailures = 0
+
+    /** 교체 거부(Denied)로 검증된 staged 를 남긴 릴리스 태그(D4). 메모리라 재시작하면 사라진다. */
+    private var pending: String? = null
     private val needsNewAppFlow = MutableStateFlow(false)
 
     /** 도구 탭 "yt-dlp 를 업데이트하려면 새 앱 버전이 필요해요" 표시 여부. 성공·최신이면 false 로 돌아간다. */
@@ -84,20 +87,24 @@ class YtDlpUpdater(
             logger.log(LogLevel.Debug, "ytdlp.update", mapOf("auto" to true, "result" to "NotDue", "last" to last))
             return UpdateResult.NotDue
         }
-        return run(gate, auto = true)
+        return checkNotNull(run(auto = true) { check(gate) })
     }
 
     /** 설정 > 도구 [지금 업데이트]. */
-    suspend fun updateNow(gate: ToolGate): UpdateResult = run(gate, auto = false)
+    suspend fun updateNow(gate: ToolGate): UpdateResult = checkNotNull(run(auto = false) { check(gate) })
 
+    /** 큐가 비면(QueueEvent.Drained) 거부로 남긴 검증된 staged 를 교체한다(D4). 남긴 것이 없으면 null. */
+    suspend fun installPending(gate: ToolGate): UpdateResult? = run(auto = true) { pending?.let { install(gate, it) } }
+
+    /** [step] 이 null 이면(할 일 없음) 로그·시각 저장 없이 null. */
     private suspend fun run(
-        gate: ToolGate,
         auto: Boolean,
-    ): UpdateResult =
+        step: suspend () -> Outcome?,
+    ): UpdateResult? =
         mutex.withLock {
             val op = "ytdlp-update-${seq.incrementAndGet()}"
             val started = clock.now()
-            val outcome = check(gate)
+            val outcome = step() ?: return@withLock null
             val result = outcome.result
             val ok = result is UpdateResult.Updated || result == UpdateResult.UpToDate
             if (ok) needsNewAppFlow.value = false
@@ -136,17 +143,17 @@ class YtDlpUpdater(
                 ?.versions
                 ?.get(ToolId.YtDlp)
         if (current != null && !Versions.isNewerYtDlp(latest, current)) return Outcome(UpdateResult.UpToDate, "current=$current")
-        return replace(gate, latest)
+        // 내려받기·해시 확인은 게이트 없이(받는 동안 큐 사용 가능), 교체만 게이트 안에서.
+        return downloadVerified(latest) ?: install(gate, latest)
     }
 
-    /** 내려받기·해시 확인은 게이트 없이(받는 동안 큐 사용 가능), 교체만 게이트 안에서. */
-    private suspend fun replace(
+    /** 거부면 검증된 staged 를 두고 [pending] 에 남겨 큐가 비면 [installPending] 이 교체한다(D4). */
+    private suspend fun install(
         gate: ToolGate,
         latest: String,
     ): Outcome {
-        downloadVerified(latest)?.let { return it }
-        // shortcut: 거부·해시 실패 때 staged 파일을 지울 포트가 없어 남긴다(다음 내려받기가 덮어씀), 정리 포트가 생기면 여기서 지운다.
-        if (!gate.start()) return Outcome(UpdateResult.Denied, "latest=$latest")
+        if (!gate.start()) return Outcome(UpdateResult.Denied, "latest=$latest").also { pending = latest }
+        pending = null
         val installed =
             try {
                 tools.installYtDlp(staged)
@@ -170,9 +177,20 @@ class YtDlpUpdater(
                     UpdateResult.Failed(if (sums is IoResult.Err) UpdateFailure.Network else UpdateFailure.Checksum),
                     (sums as? IoResult.Err)?.let { "sums $it" } ?: "sums entry missing or malformed",
                 )
-        val download = http.download(ToolSources.ytDlpDownload(latest), staged)
-        if (download is IoResult.Err) return Outcome(UpdateResult.Failed(UpdateFailure.Network), download.toString())
-        return when (val actual = toolFiles.sha256(staged)) {
+        // D4: 거부로 남긴 staged 가 같은 해시면 다시 받지 않는다(없는 파일은 Err 라 받는다).
+        if ((toolFiles.sha256(staged) as? IoResult.Ok)?.value.equals(expected, ignoreCase = true)) {
+            logger.log(LogLevel.Debug, "ytdlp.staged", mapOf("reuse" to true))
+            return null
+        }
+        return when (val download = http.download(ToolSources.ytDlpDownload(latest), staged)) {
+            is IoResult.Err -> Outcome(UpdateResult.Failed(UpdateFailure.Network), download.toString())
+            is IoResult.Ok -> verifyStaged(expected)
+        }
+    }
+
+    // shortcut: 해시 실패 때 staged 파일을 지울 포트가 없어 남긴다(다음 내려받기가 덮어씀), 정리 포트가 생기면 지운다.
+    private suspend fun verifyStaged(expected: String): Outcome? =
+        when (val actual = toolFiles.sha256(staged)) {
             is IoResult.Err -> Outcome(UpdateResult.Failed(UpdateFailure.Install), "sha256 $actual")
             is IoResult.Ok ->
                 if (actual.value.equals(expected, ignoreCase = true)) {
@@ -181,7 +199,6 @@ class YtDlpUpdater(
                     Outcome(UpdateResult.Failed(UpdateFailure.Checksum), "sha256 mismatch expected=$expected actual=${actual.value}")
                 }
         }
-    }
 
     // 같은 태그의 버전 확인이 연속 NEEDS_APP_AFTER 회 실패하면 앱의 Python 이 그 yt-dlp 를 못 돌리는 것으로 본다(F2).
     // shortcut: 연속 횟수는 메모리에만 둔다(앱 재시작 시 0), 재시작을 넘겨 세야 하면 Settings 에 칸 추가.

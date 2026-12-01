@@ -33,13 +33,20 @@ import java.time.Instant
 class YtDlpUpdaterTest {
     private val clock = FixedClock(Instant.parse("2026-12-01T00:00:00Z"))
     private val logger = RecordingLogger()
-    private val fakeTools =
-        FakeTools(prepareResult = IoResult.Ok(ALL_TOOLS), installResult = IoResult.Ok(LATEST), sha256Result = IoResult.Ok(HASH))
     private val http =
         FakeHttp(
             json = mutableMapOf(ToolSources.YTDLP_LATEST_RELEASE to IoResult.Ok("""{"tag_name":"$LATEST","name":"yt-dlp $LATEST"}""")),
             files = mutableMapOf(ToolSources.ytDlpDownload(LATEST) to IoResult.Ok(3_000_000L)),
             text = mutableMapOf(ToolSources.ytDlpSums(LATEST) to IoResult.Ok(SUMS)),
+        )
+
+    // staged 는 한 번이라도 받은 뒤에만 있다.
+    private val fakeTools =
+        FakeTools(
+            prepareResult = IoResult.Ok(ALL_TOOLS),
+            installResult = IoResult.Ok(LATEST),
+            sha256Result = IoResult.Ok(HASH),
+            exists = { path -> http.downloads.any { it.second == path } },
         )
     private val tools = ToolsService(fakeTools, clock, logger)
     private val settings = SettingsService(FakeTextStore(), clock, logger)
@@ -142,6 +149,28 @@ class YtDlpUpdaterTest {
             updater.autoCheck(FakeGate(allow = false))
             assertNull(lastCheck())
             assertEquals(UpdateResult.Updated(LATEST), updater.autoCheck(FakeGate()))
+        }
+
+    @Test
+    fun deniedKeepsStagedAndInstallsOnDrained() =
+        ready {
+            assertNull(updater.installPending(FakeGate()))
+            assertEquals(UpdateResult.Denied, updater.autoCheck(FakeGate(allow = false)))
+            assertEquals(UpdateResult.Denied, updater.installPending(FakeGate(allow = false)))
+            assertTrue(fakeTools.installed.isEmpty())
+            assertNull(lastCheck())
+
+            // 재시작: 같은 해시의 staged 가 있으면 다시 받지 않는다.
+            val restarted = YtDlpUpdater(tools, ports, settings, STAGED)
+            assertEquals(UpdateResult.Denied, restarted.autoCheck(FakeGate(allow = false)))
+            assertEquals(1, http.downloads.size)
+
+            val gate = FakeGate()
+            assertEquals(UpdateResult.Updated(LATEST), restarted.installPending(gate))
+            assertEquals(listOf("start:true", "end"), gate.calls)
+            assertEquals(listOf(STAGED), fakeTools.installed)
+            assertEquals(clock.now.toEpochMilli(), lastCheck())
+            assertNull(restarted.installPending(FakeGate()))
         }
 
     private fun assertKeptWithoutInstall(
