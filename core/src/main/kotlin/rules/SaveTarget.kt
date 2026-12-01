@@ -26,7 +26,7 @@ private fun safeExt(raw: String?): String? = raw?.lowercase()?.takeIf(SAFE_EXT::
 /** D2·D3 저장 대상 규칙: 마커 + 항목 옵션 → 최종 이름·폴더·mime, "이미 있음" 후보, 재생목록 결과. */
 object SaveTarget {
     /** 재생목록 평면 항목처럼 코덱을 모를 때 AUDIO(원본) 판정 후보(D2). */
-    val AUDIO_CANDIDATES = listOf("opus", "m4a", "ogg", "mp3")
+    val AUDIO_CANDIDATES = listOf("opus", "m4a", "ogg", "mp3", "mka")
 
     /** `-x` 원본 추출의 코덱(접두) → 확장자(D2 [추정 yt-dlp 'best' 동작]). */
     private val audioExts = listOf("opus" to "opus", "mp4a" to "m4a", "vorbis" to "ogg", "mp3" to "mp3", "flac" to "flac")
@@ -91,7 +91,10 @@ object SaveTarget {
         }
     }
 
-    /** 영상은 형식 선택 뒤 ENTRY 의 ext(평면 항목이면 없음 → mp4), MP3·FLAC 은 고정, AUDIO 는 코덱 표 또는 후보. */
+    /**
+     * 영상은 형식 선택 뒤 ENTRY 의 ext(평면 항목이면 없음 → mp4), MP3·FLAC 은 고정, AUDIO 는 코덱 표 또는 후보.
+     * AUDIO 원본이 webm 이면 `-x` 결과(P0 실측 opus)와 `webm>mka` remux 결과 mka 를 둘 다 후보로(F6 [변경 2026-12-01]).
+     */
     private fun expectedExts(
         format: Format,
         entry: RunMarker.Entry,
@@ -99,7 +102,8 @@ object SaveTarget {
         when (format) {
             Format.MP3 -> listOf("mp3")
             Format.FLAC -> listOf("flac")
-            Format.AUDIO -> audioExt(entry.acodec)?.let(::listOf) ?: AUDIO_CANDIDATES
+            Format.AUDIO ->
+                audioExt(entry.acodec)?.let { if (safeExt(entry.ext) == "webm") listOf(it, "mka") else listOf(it) } ?: AUDIO_CANDIDATES
             Format.BEST, Format.P1080, Format.P720, Format.P480 -> listOf(safeExt(entry.ext) ?: "mp4")
         }
 

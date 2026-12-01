@@ -47,7 +47,8 @@ class YtDlpArgsTest {
                         "--embed-thumbnail",
                         "--embed-metadata",
                     ),
-                Format.AUDIO to listOf("-f", "ba/b", "-x"),
+                // F6 [변경 2026-12-01]: webm 결과만 재인코딩 없이 mka 로
+                Format.AUDIO to listOf("-f", "ba/b", "-x", "--remux-video", "webm>mka"),
                 Format.FLAC to listOf("-f", "ba/b", "-x", "--audio-format", "flac"),
             )
         assertEquals(Format.entries.toSet(), expected.keys)
@@ -62,6 +63,7 @@ class YtDlpArgsTest {
             assertEquals(format.name, "%(id).100B.%(ext)s", a.valueOf("-o"))
         }
         assertFalse("--audio-format" in args(opts(Format.AUDIO)))
+        Format.entries.filter { it != Format.AUDIO }.forEach { assertFalse(it.name, "--remux-video" in args(opts(it))) }
         assertFalse("--embed-metadata" in args(opts(Format.FLAC)))
     }
 

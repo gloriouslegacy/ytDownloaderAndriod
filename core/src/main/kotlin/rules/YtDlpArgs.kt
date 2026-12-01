@@ -85,7 +85,10 @@ object YtDlpArgs {
                     "--embed-thumbnail",
                     "--embed-metadata",
                 )
-            Format.AUDIO -> listOf("-f", "ba/b", "-x")
+            // F6 [변경 2026-12-01]: Music 컬렉션이 webm 을 거부(spike S7) → webm 결과만 재인코딩 없이 mka 로.
+            // yt-dlp `--remux-video` 는 `원본>대상` 규칙, 규칙에 없는 확장자는 건너뛰고 -x 뒤에 돈다
+            // [추정 yt-dlp README·FFmpegVideoRemuxerPP, 오디오 전용 파일 적용은 에뮬레이터 확인 필요].
+            Format.AUDIO -> listOf("-f", "ba/b", "-x", "--remux-video", "webm>mka")
             Format.FLAC -> listOf("-f", "ba/b", "-x", "--audio-format", "flac")
         }
 

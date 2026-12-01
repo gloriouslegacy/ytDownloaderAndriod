@@ -29,6 +29,7 @@ object Placement {
             "m4a" -> "audio/mp4"
             "flac" -> "audio/flac"
             "opus", "ogg" -> "audio/ogg"
+            "mka" -> "audio/x-matroska"
             "webm" -> if (format.isAudio) "audio/webm" else "video/webm"
             else -> if (format.isAudio) "audio/*" else "video/*"
         }

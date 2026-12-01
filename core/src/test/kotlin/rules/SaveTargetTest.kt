@@ -85,21 +85,31 @@ class SaveTargetTest {
         assertEquals(listOf("Lo-fi Mix [flac].flac"), names(single.copy(ext = "m4a"), Format.FLAC))
     }
 
-    // T6.7 AUDIO: 단일은 acodec 표, 평면 항목·모르는 코덱은 후보 {opus, m4a, ogg, mp3}
+    // T6.7 AUDIO: 단일은 acodec 표(webm 원본이면 mka 도), 평면 항목·모르는 코덱은 후보 {opus, m4a, ogg, mp3, mka}
     @Test
     fun audioCandidates() {
-        fun exts(acodec: String?) =
-            SaveTarget.candidates(single.copy(acodec = acodec), opts(Format.AUDIO), noFolder).map { it.name.substringAfterLast('.') }
+        fun exts(
+            acodec: String?,
+            ext: String? = "mp4",
+        ) = SaveTarget
+            .candidates(single.copy(acodec = acodec, ext = ext), opts(Format.AUDIO), noFolder)
+            .map { it.name.substringAfterLast('.') }
         assertEquals(listOf("opus"), exts("opus"))
         assertEquals(listOf("m4a"), exts("mp4a.40.2"))
         assertEquals(listOf("ogg"), exts("vorbis"))
         assertEquals(listOf("mp3"), exts("mp3"))
         assertEquals(listOf("flac"), exts("FLAC"))
-        assertEquals(listOf("opus", "m4a", "ogg", "mp3"), exts(null))
-        assertEquals(listOf("opus", "m4a", "ogg", "mp3"), exts("none"))
+        // F6 [변경 2026-12-01]: webm 원본 → -x 결과(opus, P0 실측) 또는 webm>mka remux 결과
+        assertEquals(listOf("opus", "mka"), exts("opus", ext = "WEBM"))
+        assertEquals(listOf("m4a"), exts("mp4a.40.2", ext = "m4a"))
+        assertEquals(listOf("opus", "m4a", "ogg", "mp3", "mka"), exts(null))
+        assertEquals(listOf("opus", "m4a", "ogg", "mp3", "mka"), exts("none", ext = "webm"))
         val flatAudio = SaveTarget.candidates(flat, opts(Format.AUDIO), noFolder)
-        assertEquals(listOf("Track [audio].opus", "Track [audio].m4a", "Track [audio].ogg", "Track [audio].mp3"), flatAudio.map { it.name })
-        assertEquals(listOf("audio/ogg", "audio/mp4", "audio/ogg", "audio/mpeg"), flatAudio.map { it.mime })
+        assertEquals(
+            listOf("Track [audio].opus", "Track [audio].m4a", "Track [audio].ogg", "Track [audio].mp3", "Track [audio].mka"),
+            flatAudio.map { it.name },
+        )
+        assertEquals(listOf("audio/ogg", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/x-matroska"), flatAudio.map { it.mime })
     }
 
     // 제목 없음·빈 제목 → 영상 ID, 둘 다 없으면 판정 불가(빈 목록 = 받는다)
@@ -126,6 +136,10 @@ class SaveTargetTest {
         val o = opts(Format.AUDIO)
         assertEquals("v1 [audio].opus", SaveTarget.target(RunMarker.File(id = "v1", filepath = "/w/v1.opus"), o, noFolder)?.name)
         assertEquals("_ [audio].m4a", SaveTarget.target(RunMarker.File(ext = "m4a"), o, noFolder)?.name)
+        assertEquals(
+            Target("Music/ytDownloader/", "v1 [audio].mka", "audio/x-matroska"),
+            SaveTarget.target(RunMarker.File(id = "v1", ext = "mka", filepath = "/w/v1.mka"), o, noFolder),
+        )
         assertNull(SaveTarget.target(RunMarker.File(id = "v1", filepath = "/w.d/v1"), o, noFolder))
         assertNull(SaveTarget.target(RunMarker.File(id = "v1"), o, noFolder))
     }
