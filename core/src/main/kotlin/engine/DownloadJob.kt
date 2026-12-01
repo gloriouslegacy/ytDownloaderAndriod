@@ -58,24 +58,43 @@ class DownloadJob(
                 }
             }
         val attempt = Attempt(item, dir, corr)
-        val result = attempt.execute()
+        val result =
+            try {
+                attempt.execute()
+            } catch (e: CancellationException) {
+                logFinished(corr, started, attempt, mapOf("ok" to false, "reason" to "cancelled"))
+                throw e
+            }
         val failed = result as? RunResult.Failed
-        ports.logger.log(
-            LogLevel.Info,
-            "item.finished",
-            corr +
-                mapOf(
-                    "ok" to (failed == null),
-                    "exists" to (result as? RunResult.Done)?.alreadyExists,
-                    "reason" to failed?.reason,
-                    "stage" to failed?.stage,
-                    "files" to attempt.saved,
-                    "skipped" to attempt.skipped,
-                    "ms" to Duration.between(started, ports.clock.now()).toMillis(),
-                ),
+        logFinished(
+            corr,
+            started,
+            attempt,
+            mapOf(
+                "ok" to (failed == null),
+                "exists" to (result as? RunResult.Done)?.alreadyExists,
+                "reason" to failed?.reason,
+                "stage" to failed?.stage,
+            ),
         )
         return result
     }
+
+    private fun logFinished(
+        corr: Map<String, Any?>,
+        started: Instant,
+        attempt: Attempt,
+        fields: Map<String, Any?>,
+    ) = ports.logger.log(
+        LogLevel.Info,
+        "item.finished",
+        corr + fields +
+            mapOf(
+                "files" to attempt.saved,
+                "skipped" to attempt.skipped,
+                "ms" to Duration.between(started, ports.clock.now()).toMillis(),
+            ),
+    )
 
     /** 진행 중인 yt-dlp 실행을 끝낸다(리퍼 완료까지 대기). 다음 실행 차수도 시작하지 않는다. */
     suspend fun cancelRun() {
@@ -94,12 +113,15 @@ class DownloadJob(
         private var running = ItemState.Running(progress = null, stage = Stage.Downloading, n = null, m = null)
         private var title: String? = null
         private var lastSent: Instant? = null
+
+        /** running 이 묶여(250ms) 아직 onProgress 로 나가지 않았다. */
+        private var unsent = false
         private var pass = 1
         private var folder: SaveFolder? = null
         private var converted = false
 
-        /** 진행 줄을 뺀 원문(FailureMapper 입력 — 진행 줄만큼 메모리가 늘지 않게). */
-        private val notes = mutableListOf<String>()
+        /** 진행 줄을 뺀 원문의 마지막 [NOTES_MAX]줄(FailureMapper 입력 — 메모리 상한). */
+        private val notes = ArrayDeque<String>(NOTES_MAX)
 
         /** 1차 실행의 평면 재생목록 항목(앞 N 개). 비었으면 단일 영상. */
         private val entries = mutableListOf<RunMarker.Entry>()
@@ -154,7 +176,6 @@ class DownloadJob(
             n: Int,
             mode: RunMode,
         ): Exit {
-            if (cancelled) throw CancellationException("cancelled before pass=$n")
             pass = n
             exited = false
             val id = "item-${item.id.value}-${item.attempt}-p$n"
@@ -162,6 +183,9 @@ class DownloadJob(
             val args = YtDlpArgs.build(mode, options, tools, dir)
             ports.logger.log(LogLevel.Debug, "run.start", corr + mapOf("pass" to n, "run" to id, "argc" to args.size))
             val started = ports.clock.now()
+            // runId 를 먼저 기록하고 실행 직전에 검사한다: cancelRun 은 cancelled 를 먼저 쓰고 runId 를 읽으므로
+            // 여기서 놓친 취소는 cancelRun 이 이 차수의 runId 로 runner.cancel 한다(차수 사이 경쟁 제거).
+            if (cancelled) throw CancellationException("cancelled before pass=$n")
             val exit =
                 coroutineScope {
                     val lines = Channel<String>(Channel.UNLIMITED)
@@ -205,7 +229,10 @@ class DownloadJob(
         private fun onText(line: String) {
             onLog(line)
             val info = ProgressParser.parseLine(line)
-            if (info !is LineInfo.Download) notes += line
+            if (info !is LineInfo.Download) {
+                if (notes.size == NOTES_MAX) notes.removeFirst()
+                notes.addLast(line)
+            }
             // 실패 단계는 처리 시점(종료 전·후)과 무관하게 변환 줄을 봤는지로 정한다.
             if (info == LineInfo.Convert) converted = true
             report(if (exited) ProgressParser.afterExit(running) else ProgressParser.apply(running, line), title)
@@ -261,12 +288,16 @@ class DownloadJob(
             nextTitle: String?,
         ) {
             if (next == running && nextTitle == title) return
-            val urgent = next.stage != running.stage || next.n != running.n || nextTitle != title
+            val stageChanged = next.stage != running.stage
+            val urgent = stageChanged || next.n != running.n || nextTitle != title
+            // 단계 전환 급송 전에 묶여 안 보낸 직전 단계의 마지막 값을 먼저 보낸다(99→100% 누락 방지).
+            if (stageChanged && unsent) onProgress(running, title)
             running = next
             title = nextTitle
             val now = ports.clock.now()
             val last = lastSent
-            if (urgent || last == null || Duration.between(last, now) >= REPORT_INTERVAL) {
+            unsent = !(urgent || last == null || Duration.between(last, now) >= REPORT_INTERVAL)
+            if (!unsent) {
                 lastSent = now
                 onProgress(next, nextTitle)
             }
@@ -275,5 +306,6 @@ class DownloadJob(
 
     private companion object {
         val REPORT_INTERVAL: Duration = Duration.ofMillis(250)
+        const val NOTES_MAX = 200
     }
 }
