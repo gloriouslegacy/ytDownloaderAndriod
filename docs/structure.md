@@ -13,4 +13,4 @@
 
 모든 폴더에 안내 `CLAUDE.md` 가 있다(require-md, baseline D12).
 
-설계 문서: `design/baseline.md`(경계·포트·패턴·규칙·F 배치, 0001) · `design/spike-runtime.md`(가정 A1~A6 검증·FGS 유형, 0002). 다음: `design/download-pipeline.md`(F5·F6·F7, spike 뒤).
+설계 문서: `design/baseline.md`(경계·포트·패턴·규칙·F 배치, 0001) · `design/spike-runtime.md`(가정 A1~A6 검증·FGS 유형, 0002). `design/download-pipeline.md`(항목 1개 실행 흐름·이미 있음 판정·마커·효과 순서·도구 준비/업데이트, 0003 초안).
