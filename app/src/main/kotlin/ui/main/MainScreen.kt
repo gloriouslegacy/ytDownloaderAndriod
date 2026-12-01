@@ -22,7 +22,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.gloriouslegacy.ytdownloader.App
 import io.github.gloriouslegacy.ytdownloader.R
+import io.github.gloriouslegacy.ytdownloader.port.LogLevel
 import io.github.gloriouslegacy.ytdownloader.system.NotifPermission
+import kotlinx.coroutines.CancellationException
 
 private val Gutter = 16.dp
 
@@ -47,7 +49,7 @@ fun MainRoute(
     )
 }
 
-/** CopyLog → 클립보드, SettingsSaveFailed → 토스트(toast-settings-save-failed). */
+/** CopyLog → 클립보드(실패는 토스트 없이 로그만), SettingsSaveFailed → 토스트(toast-settings-save-failed). */
 @Composable
 private fun MainMessages(vm: MainViewModel) {
     val context = LocalContext.current
@@ -56,7 +58,12 @@ private fun MainMessages(vm: MainViewModel) {
     LaunchedEffect(vm) {
         vm.messages.collect { message ->
             when (message) {
-                is MainMessage.CopyLog -> clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, message.text)))
+                is MainMessage.CopyLog ->
+                    runCatching { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, message.text))) }.onFailure { e ->
+                        if (e is CancellationException) throw e
+                        val fields = mapOf("result" to "failed", "chars" to message.text.length, "detail" to e.toString())
+                        (context.applicationContext as App).container.logger.log(LogLevel.Warn, "log.copy", fields)
+                    }
                 MainMessage.SettingsSaveFailed ->
                     Toast.makeText(context, R.string.toast_settings_save_failed, Toast.LENGTH_SHORT).show()
             }
@@ -100,8 +107,8 @@ fun MainScreen(
         verticalArrangement = Arrangement.spacedBy(Gutter),
     ) {
         if (state.banners.isNotEmpty()) item { Banners(state.banners, onAction, onOpenRelease, onAllowNotif) }
-        item { InputSection(state, onAction) }
-        item { QueueList(state.summary, state.stopped, state.rows, onAction) }
+        item { InputSection(state.inputUi(), onAction) }
+        queueItems(state.summary, state.stopped, state.rows, onAction)
         item { LogPanel(state.logs, onAction) }
     }
 }

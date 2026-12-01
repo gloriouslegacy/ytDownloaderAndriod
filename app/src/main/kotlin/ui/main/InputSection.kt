@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
 /** F3 URL 입력·[붙여넣기]·포맷 칩·옵션 패널·경고·[큐에 추가](prototype main.html 순서). */
 @Composable
 fun InputSection(
-    state: MainUiState,
+    state: InputUi,
     onAction: (MainAction) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,7 +141,7 @@ private fun formatTag(format: Format): String =
 /** 접히는 옵션 패널(prototype `<details>`). 음원 포맷이면 자막·자막 언어 비활성(F3). */
 @Composable
 private fun OptionsPanel(
-    state: MainUiState,
+    state: InputUi,
     onAction: (MainAction) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -223,6 +223,7 @@ private fun ErrorText(
 /**
  * 칸 글자를 로컬 TextFieldValue 로 들고(StateFlow 왕복 지연에 커서가 튀지 않게) 바뀐 글자만 [onChange] 로 보낸다.
  * [value] 가 보낸 적 없는 값으로 바뀌면(붙여넣기·추가 후 남은 줄·저장 뒤 정규화) 그 값으로 맞추고 커서를 끝에 둔다.
+ * 늦게 돌아온 내 옛 값(echo)은 [SyncedField] 가 걸러 칸을 되돌리지 않는다.
  */
 @Composable
 private fun rememberSyncedField(
@@ -230,18 +231,17 @@ private fun rememberSyncedField(
     onChange: (String) -> Unit,
 ): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
     var field by remember { mutableStateOf(TextFieldValue(value)) }
-    var sent by remember { mutableStateOf(value) }
-    // shortcut: 보낸 글자보다 오래된 값이 늦게 도착하면 그 값으로 되돌린다, 빠른 연속 입력에서 글자 유실이 보고되면 다시 본다
+    var sync by remember { mutableStateOf(SyncedField()) }
     LaunchedEffect(value) {
-        if (value != sent) {
-            sent = value
-            field = TextFieldValue(value, TextRange(value.length))
-        }
+        val (next, adopt) = sync.receive(value, field.text)
+        sync = next
+        if (adopt) field = TextFieldValue(value, TextRange(value.length))
     }
     return field to { next ->
+        val changed = next.text != field.text
         field = next
-        if (next.text != sent) {
-            sent = next.text
+        if (changed) {
+            sync = sync.sent(next.text)
             onChange(next.text)
         }
     }

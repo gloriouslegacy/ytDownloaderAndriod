@@ -12,6 +12,7 @@ import io.github.gloriouslegacy.ytdownloader.port.IoResult
 import io.github.gloriouslegacy.ytdownloader.rules.Origin
 import io.github.gloriouslegacy.ytdownloader.system.OpenResult
 import io.github.gloriouslegacy.ytdownloader.system.OpenTarget
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.ZoneId
 
 sealed interface HistoryAction {
@@ -83,7 +85,8 @@ class HistoryViewModel(
             is HistoryAction.Open -> withEntry(action.id) { open(it) }
             is HistoryAction.ShowMenu -> menuFor.value = action.id
             HistoryAction.HideMenu -> Unit
-            is HistoryAction.Share -> withEntry(action.id) { e -> e.location?.uri?.let { handle(e.id, share(it)) } }
+            is HistoryAction.Share ->
+                withEntry(action.id) { e -> e.location?.uri?.let { handle(e.id, withContext(Dispatchers.IO) { share(it) }) } }
             is HistoryAction.Requeue -> withEntry(action.id) { engine.enqueue(it.url, Origin.App, it.format) }
             is HistoryAction.Delete -> save { engine.deleteHistory(action.id) }
             HistoryAction.AskClear -> confirmClear.value = true
@@ -103,13 +106,19 @@ class HistoryViewModel(
         viewModelScope.launch { block(entry) }
     }
 
+    // Opener 는 contentResolver.getType(동기 IPC)·startActivity 를 하므로 Main 밖(IO)에서 부른다.
     private suspend fun open(entry: HistoryEntry) {
         val result =
             when (val target = OpenTarget.of(entry)) {
                 OpenTarget.None -> return
-                is OpenTarget.Folder -> openFolder(target.path)
+                is OpenTarget.Folder -> withContext(Dispatchers.IO) { openFolder(target.path) }
                 // isMissing 확인 실패(Err)면 열기를 시도하고, 정말 지워졌으면 Opener 가 Missing 을 낸다.
-                is OpenTarget.File -> if (engine.isMissing(entry) == IoResult.Ok(true)) OpenResult.Missing else openFile(target.uri)
+                is OpenTarget.File ->
+                    if (engine.isMissing(entry) == IoResult.Ok(true)) {
+                        OpenResult.Missing
+                    } else {
+                        withContext(Dispatchers.IO) { openFile(target.uri) }
+                    }
             }
         handle(entry.id, result)
     }

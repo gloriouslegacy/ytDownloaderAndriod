@@ -12,9 +12,12 @@ import io.github.gloriouslegacy.ytdownloader.engine.SettingsUpdate
 import io.github.gloriouslegacy.ytdownloader.model.Format
 import io.github.gloriouslegacy.ytdownloader.model.Settings
 import io.github.gloriouslegacy.ytdownloader.model.ToolsState
+import io.github.gloriouslegacy.ytdownloader.port.LogLevel
+import io.github.gloriouslegacy.ytdownloader.port.Logger
 import io.github.gloriouslegacy.ytdownloader.rules.Origin
 import io.github.gloriouslegacy.ytdownloader.rules.QueueInput
 import io.github.gloriouslegacy.ytdownloader.rules.SettingsError
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -100,16 +103,33 @@ sealed interface MainMessage {
     data object SettingsSaveFailed : MainMessage
 }
 
+/** 로그 [복사](F7) 글자: 줄을 잇고 [max] 자를 넘으면 마지막 [max] 자만 남겨 앞에 `…`(클립보드 바인더 한도 약 1MB). */
+fun logClipText(
+    logs: List<String>,
+    max: Int = LOG_CLIP_MAX,
+): String {
+    val text = logs.joinToString("\n")
+    return if (text.length <= max) text else "…" + text.takeLast(max)
+}
+
+private const val LOG_CLIP_MAX = 200_000
+
 /** 메인 화면(app-plan D6): 엔진 흐름 + [MainInputs] → [MainUiState.from], 명령은 [onAction] 하나. */
 class MainViewModel(
     private val engine: Engine,
+    private val logger: Logger,
 ) : ViewModel() {
     private val inputs = MutableStateFlow(MainInputs(appUpdate = engine.appUpdate.latest.value))
     private val messageFlow = MutableSharedFlow<MainMessage>(extraBufferCapacity = MESSAGE_BUFFER)
     val messages: SharedFlow<MainMessage> = messageFlow.asSharedFlow()
 
+    // [큐에 추가] 처리 중(연타 가드) — 끝날 때까지 canAdd 를 끈다.
+    private val adding = MutableStateFlow(false)
+    private var addSeq = 0
+
     val state: StateFlow<MainUiState> =
         combine(engine.queue, engine.logs, engine.tools, engine.settings, inputs, MainUiState::from)
+            .combine(adding) { s, busy -> if (busy) s.copy(canAdd = false) else s }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -145,7 +165,7 @@ class MainViewModel(
             MainAction.AddToQueue -> addToQueue()
             is MainAction.Command -> engine.command(action.input)
             MainAction.RetryTools -> viewModelScope.launch { engine.prepareTools() }
-            MainAction.CopyLog -> messageFlow.tryEmit(MainMessage.CopyLog(engine.logs.value.joinToString("\n")))
+            MainAction.CopyLog -> messageFlow.tryEmit(MainMessage.CopyLog(logClipText(engine.logs.value)))
             is MainAction.NotifPermissionChanged -> inputs.update { it.copy(notifEnabled = action.enabled) }
             is MainAction.Option -> onOption(action)
         }
@@ -160,13 +180,22 @@ class MainViewModel(
     }
 
     // 추가된 줄은 지우고 남길 줄만 둔다(F3). 그 사이 사용자가 입력을 고쳤으면 고친 글자를 덮어쓰지 않는다.
+    // enqueue 가 실패하면 입력을 그대로 두고 로그만 남긴다(앱 종료 방지).
     private fun addToQueue() {
-        if (!state.value.canAdd) return
+        if (adding.value || !state.value.canAdd) return
+        adding.value = true
         val text = inputs.value.urls
+        val op = "enqueue-${++addSeq}"
         inputs.update { it.copy(warnings = emptyMap()) }
         viewModelScope.launch {
-            val outcome = engine.enqueue(text, Origin.App)
-            inputs.update { if (it.urls == text) it.copy(urls = outcome.remaining.joinToString("\n")) else it }
+            runCatching { engine.enqueue(text, Origin.App) }
+                .onSuccess { outcome ->
+                    inputs.update { if (it.urls == text) it.copy(urls = outcome.remaining.joinToString("\n")) else it }
+                }.onFailure { e ->
+                    if (e is CancellationException) throw e
+                    logger.log(LogLevel.Error, "enqueue", mapOf("op" to op, "result" to "failed", "detail" to e.toString()))
+                }
+            adding.value = false
         }
     }
 
@@ -218,7 +247,7 @@ class MainViewModel(
             viewModelFactory {
                 initializer {
                     val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as App
-                    MainViewModel(app.container.engine)
+                    MainViewModel(app.container.engine, app.container.logger)
                 }
             }
 

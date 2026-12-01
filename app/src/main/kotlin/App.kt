@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import io.github.gloriouslegacy.ytdownloader.engine.Engine
 import io.github.gloriouslegacy.ytdownloader.platform.PlatformPorts
+import io.github.gloriouslegacy.ytdownloader.port.Logger
 import io.github.gloriouslegacy.ytdownloader.service.AndroidServiceStarter
 import io.github.gloriouslegacy.ytdownloader.service.Notifier
 import io.github.gloriouslegacy.ytdownloader.service.ServiceController
@@ -33,6 +34,9 @@ class AppContainer(
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val ports = PlatformPorts.create(context)
+
+    /** 화면(ViewModel·Composable)이 엔진 밖 실패를 남기는 로거. */
+    val logger: Logger get() = ports.logger
     val engine = Engine(ports, PlatformPorts.paths(context), BuildConfig.VERSION_NAME, scope)
 
     /** 화면·알림이 함께 쓰는 Intent 실행기(system/Opener). */

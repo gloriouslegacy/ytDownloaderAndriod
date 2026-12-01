@@ -1,45 +1,36 @@
 package io.github.gloriouslegacy.ytdownloader.ui.main
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.gloriouslegacy.ytdownloader.R
 import io.github.gloriouslegacy.ytdownloader.rules.QueueInput
 
-private val RowGap = 8.dp
-
 /**
- * 큐 머리(요약·[전체 중지]|[재개]·[완료 항목 지우기])와 행 목록(F5). 메인 화면 LazyColumn 의 항목 하나로 들어가므로
- * 목록은 스크롤 없는 Column 이다(prototype 처럼 화면 전체가 한 번에 스크롤).
+ * 큐 머리(요약·[전체 중지]|[재개]·[완료 항목 지우기])와 행 목록(F5)을 메인 화면 LazyColumn 의 item 으로 넣는다.
+ * 행은 item 하나씩(key = 항목 id)이라 수천 행(F3 10,000줄 추가)도 보이는 행만 그린다. `queue-list` 태그는 머리 item 에 둔다.
  */
-@Composable
-fun QueueList(
+fun LazyListScope.queueItems(
     summary: QueueSummary,
     stopped: Boolean,
     rows: List<QueueRowUi>,
     onAction: (MainAction) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Column(modifier) {
-        QueueHeader(summary, stopped, onAction)
-        // shortcut: 행을 지연 없이 모두 그린다, 큐가 수백 행을 넘겨 스크롤이 끊기면 MainScreen LazyColumn 의 행별 item 으로 옮긴다
-        Column(Modifier.fillMaxWidth().testTag("queue-list"), verticalArrangement = Arrangement.spacedBy(RowGap)) {
-            rows.forEach { row -> key(row.id.value) { QueueRow(row, onAction) } }
-        }
-    }
+    item(key = HEADER_KEY) { QueueHeader(summary, stopped, onAction) }
+    items(rows, key = { it.id.value }) { row -> QueueRow(row, onAction) }
 }
+
+private const val HEADER_KEY = "queue-header"
 
 @Composable
 private fun QueueHeader(
@@ -47,7 +38,7 @@ private fun QueueHeader(
     stopped: Boolean,
     onAction: (MainAction) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().testTag("queue-list"), verticalAlignment = Alignment.CenterVertically) {
         Text(
             stringResource(R.string.queue_summary, summary.waiting, summary.running, summary.failed),
             Modifier.weight(1f).testTag("queue-summary"),
