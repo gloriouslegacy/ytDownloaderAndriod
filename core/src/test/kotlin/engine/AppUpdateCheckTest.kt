@@ -6,7 +6,9 @@ import io.github.gloriouslegacy.ytdownloader.fakes.RecordingLogger
 import io.github.gloriouslegacy.ytdownloader.port.IoError
 import io.github.gloriouslegacy.ytdownloader.port.IoResult
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
+import io.github.gloriouslegacy.ytdownloader.rules.ReleaseAsset
 import io.github.gloriouslegacy.ytdownloader.rules.ToolSources
+import io.github.gloriouslegacy.ytdownloader.rules.UpdateAsset
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -32,6 +34,20 @@ class AppUpdateCheckTest {
             assertEquals(expected, check.check(manual = false))
             assertEquals(expected, check.latest.value)
             assertEquals(listOf(ToolSources.APP_LATEST_RELEASE), http.requests)
+        }
+
+    @Test
+    fun newVersionCarriesParsedAssets() =
+        runTest {
+            val apk = "${UpdateAsset.DOWNLOAD_PREFIX}v1.2.0/ytDownloader_1.2.0_arm64-v8a.apk"
+            http.json[ToolSources.APP_LATEST_RELEASE] =
+                IoResult.Ok(
+                    """{"tag_name":"v1.2.0","html_url":"$TAG_PAGE","assets":[""" +
+                        """{"name":"ytDownloader_1.2.0_arm64-v8a.apk","browser_download_url":"$apk"},{"name":"broken"}]}""",
+                )
+            val expected = AppUpdateResult.NewVersion("v1.2.0", TAG_PAGE, listOf(ReleaseAsset("ytDownloader_1.2.0_arm64-v8a.apk", apk)))
+            assertEquals(expected, check.check(manual = false))
+            assertEquals(expected, check.latest.value)
         }
 
     @Test

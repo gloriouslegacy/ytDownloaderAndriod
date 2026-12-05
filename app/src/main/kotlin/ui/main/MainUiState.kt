@@ -14,15 +14,17 @@ import io.github.gloriouslegacy.ytdownloader.model.ToolsState
 import io.github.gloriouslegacy.ytdownloader.rules.IntakeWarning
 import io.github.gloriouslegacy.ytdownloader.rules.ProgressParser
 import io.github.gloriouslegacy.ytdownloader.rules.SettingsError
+import io.github.gloriouslegacy.ytdownloader.rules.UpdateAsset
 
 /**
  * 메인 화면이 엔진 밖에서 들고 있는 입력(VM 소유). maxNDraft·subsLangDraft 는 저장 전·검증 실패 중인 칸 글자(null 이면 설정값 표시).
  * warnings 는 마지막 [큐에 추가]의 경고(F3 `url-warning`), toolsReadyFlash 는 "준비 완료" 3초 표시 중(F1),
- * appUpdate 는 engine.appUpdate.latest 를 옮겨 둔 값(F12).
+ * appUpdate 는 engine.appUpdate.latest 를 옮겨 둔 값, abis 는 Build.SUPPORTED_ABIS 순서(F12 APK 고르기).
  */
 data class MainInputs(
     val urls: String = "",
     val appUpdate: AppUpdateResult? = null,
+    val abis: List<String> = emptyList(),
     val warnings: Map<IntakeWarning, Int> = emptyMap(),
     val maxNDraft: String? = null,
     val subsLangDraft: String? = null,
@@ -41,9 +43,11 @@ sealed interface MainBanner {
 
     data object ToolsReady : MainBanner
 
+    /** url 은 기기 ABI 에 맞는 APK asset 이 있으면(apk) 그 URL, 없으면 릴리스 페이지(F12). */
     data class AppUpdate(
         val tag: String,
         val url: String,
+        val apk: Boolean,
     ) : MainBanner
 
     data object NotifOff : MainBanner
@@ -149,7 +153,10 @@ data class MainUiState(
                     tools == ToolsState.Ready && inputs.toolsReadyFlash -> MainBanner.ToolsReady
                     else -> null
                 },
-                (inputs.appUpdate as? AppUpdateResult.NewVersion)?.let { MainBanner.AppUpdate(it.tag, it.url) },
+                (inputs.appUpdate as? AppUpdateResult.NewVersion)?.let {
+                    val apk = UpdateAsset.pick(it.tag.removePrefix("v"), it.assets, inputs.abis)
+                    MainBanner.AppUpdate(it.tag, apk ?: it.url, apk != null)
+                },
                 MainBanner.NotifOff.takeUnless { inputs.notifEnabled },
             )
 

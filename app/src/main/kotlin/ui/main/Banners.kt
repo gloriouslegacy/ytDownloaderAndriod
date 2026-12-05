@@ -1,12 +1,15 @@
 package io.github.gloriouslegacy.ytdownloader.ui.main
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -59,7 +62,8 @@ fun Banners(
                 is MainBanner.AppUpdate ->
                     Banner("banner-app-update", colors.primaryContainer) {
                         Text(Texts.newVersion(banner.tag, banner = true).resolve(), Modifier.weight(1f))
-                        BannerButton("btn-open-release", R.string.common_open_release) { onOpenRelease(banner.url) }
+                        val label = if (banner.apk) R.string.app_download_apk else R.string.common_open_release
+                        BannerButton("btn-open-release", label) { onOpenRelease(banner.url) }
                     }
                 MainBanner.NotifOff ->
                     Banner("banner-notif-off", colors.secondaryContainer) {
@@ -93,5 +97,12 @@ private fun BannerButton(
     label: Int,
     onClick: () -> Unit,
 ) {
-    OutlinedButton(onClick, Modifier.testTag(tag)) { Text(stringResource(label)) }
+    // 배너 Surface 가 정한 on*Container 콘텐츠 색을 글자·테두리에 그대로 써서 배경과 대비를 맞춘다(기본 primary·outline 은 대비 부족).
+    val content = LocalContentColor.current
+    OutlinedButton(
+        onClick,
+        Modifier.testTag(tag),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = content),
+        border = BorderStroke(1.dp, content),
+    ) { Text(stringResource(label)) }
 }

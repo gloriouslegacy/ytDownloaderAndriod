@@ -1,5 +1,6 @@
 package io.github.gloriouslegacy.ytdownloader.ui.main
 
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -121,8 +122,9 @@ private const val LOG_CLIP_MAX = 200_000
 class MainViewModel(
     private val engine: Engine,
     private val logger: Logger,
+    abis: List<String> = emptyList(),
 ) : ViewModel() {
-    private val inputs = MutableStateFlow(MainInputs(appUpdate = engine.appUpdate.latest.value))
+    private val inputs = MutableStateFlow(MainInputs(appUpdate = engine.appUpdate.latest.value, abis = abis))
     private val messageFlow = MutableSharedFlow<MainMessage>(extraBufferCapacity = MESSAGE_BUFFER)
     val messages: SharedFlow<MainMessage> = messageFlow.asSharedFlow()
 
@@ -251,7 +253,7 @@ class MainViewModel(
             viewModelFactory {
                 initializer {
                     val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as App
-                    MainViewModel(app.container.engine, app.container.logger)
+                    MainViewModel(app.container.engine, app.container.logger, Build.SUPPORTED_ABIS.toList())
                 }
             }
 

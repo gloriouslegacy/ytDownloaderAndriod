@@ -189,6 +189,9 @@
 배치: core rules/Versions·engine/AppUpdateCheck · app ui/main/Banners·ui/settings/AppInfoSection · ~200 (테스트 ~90)
 테스트: T12.1 버전 비교(1.0.0<1.2.0, v 접두, 1.10.0>1.9.0) / T12.2 프리릴리스 무시 / T12.3 실패 시 오류 반환만
 [변경 2026-12-01 · 원인: 구현 제약(detekt 함수 수) · spec-reviewer 예측: 없음] 인터페이스 `Engine.checkApp` → `Engine.appUpdate` 프로퍼티(사용자 승인)
+[변경 2026-12-05 · 원인: 사용자 요청 · spec-reviewer 예측: 없음] APK 직접 내려받기 — 최신 릴리스의 assets 에서 기기 ABI(`Build.SUPPORTED_ABIS` 순서)에 맞는 `ytDownloader_<VERSION>_<abi>.apk`(VERSION = 태그에서 `v` 뺀 값)를 찾으면 배너·설정의 버튼이 [APK 내려받기]("APK 내려받기"/"Download APK")가 되고 누르면 그 asset 의 `browser_download_url` 을 브라우저로 연다(브라우저가 받고, 설치는 사용자가 브라우저·알림에서). 못 찾거나 URL 이 `https://github.com/gloriouslegacy/ytDownloaderAndriod/releases/download/` 로 시작하지 않으면 지금처럼 [릴리스 페이지 열기]. 앱 안에서 APK 를 받거나 설치하지 않는다는 예외 칸은 그대로(REQUEST_INSTALL_PACKAGES 없음). testTag 는 기존 id(`btn-open-release`·`btn-app-open-release`) 유지. 인터페이스: rules `UpdateAsset.pick(version, assets, abis): String?`(순수) · AppUpdateCheck 의 최신 정보에 assets(name·url) 추가(`check(manual)` 시그니처 불변) · app 이 `Build.SUPPORTED_ABIS` 로 `UpdateAsset.pick` 을 직접 부른다. 화면 문구는 목업과 다를 수 있음(이 줄 기준). 가정: URL 은 앞부분만 검사(태그 경로와 이름의 버전 일치는 보지 않음 — asset 은 저장소 소유자만 올림), assets 추가로 응답이 커져도 1MiB 상한 안. 불변: 버전 비교·프리릴리스 무시·시작 시 1회·실패 시 로그만. 완료 기준: T12.4 통과. 예시: version `1.2.0`, assets `ytDownloader_1.2.0_arm64-v8a.apk`→`https://github.com/gloriouslegacy/ytDownloaderAndriod/releases/download/v1.2.0/ytDownloader_1.2.0_arm64-v8a.apk`, abis `[arm64-v8a, armeabi-v7a]` → 그 URL. / 예외: abis `[armeabi-v7a]` → null([릴리스 페이지 열기]). 테스트 T12.4 asset 고르기(abis 목록 앞쪽 우선 — `[x86_64, arm64-v8a]` 면 x86_64 asset, 맞는 ABI 없음 → null, 다른 버전 이름 → null, 다른 호스트·경로 URL → null) · 사용자 답
+- 확정: 정책 2026-12-05
+- 상태: 완료 2026-12-05 (변경분)
 
 ## F13 릴리스 빌드
 조건: C1, C4, C5

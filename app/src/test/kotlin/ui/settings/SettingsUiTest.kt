@@ -20,7 +20,9 @@ import io.github.gloriouslegacy.ytdownloader.port.IoResult
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
 import io.github.gloriouslegacy.ytdownloader.port.Logger
 import io.github.gloriouslegacy.ytdownloader.port.TextStore
+import io.github.gloriouslegacy.ytdownloader.rules.ReleaseAsset
 import io.github.gloriouslegacy.ytdownloader.rules.SettingsError
+import io.github.gloriouslegacy.ytdownloader.rules.UpdateAsset
 import io.github.gloriouslegacy.ytdownloader.ui.TextRes
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -138,17 +140,36 @@ class SettingsUiTest {
     @Test
     fun appInfoManualCheckShowsThreeResults() {
         assertNull(appUpdateNote(null))
-        assertNull(releaseUrl(null))
+        assertNull(updateLink(null, abis))
 
         assertEquals(TextRes(R.string.common_up_to_date), appUpdateNote(AppUpdateResult.UpToDate))
-        assertNull(releaseUrl(AppUpdateResult.UpToDate))
+        assertNull(updateLink(AppUpdateResult.UpToDate, abis))
 
-        val newer = AppUpdateResult.NewVersion("v1.2.0", "https://github.com/gloriouslegacy/ytDownloaderAndriod/releases/tag/v1.2.0")
+        val newer = AppUpdateResult.NewVersion("v1.2.0", RELEASE_PAGE)
         assertEquals(TextRes(R.string.settings_app_new_version, listOf("1.2.0")), appUpdateNote(newer))
-        assertEquals(newer.url, releaseUrl(newer))
+        assertEquals(UpdateLink(newer.url, apk = false), updateLink(newer, abis))
 
         val failed = AppUpdateResult.Failed(AppUpdateFailure.Network)
         assertEquals(TextRes(R.string.settings_app_check_failed), appUpdateNote(failed))
-        assertNull(releaseUrl(failed))
+        assertNull(updateLink(failed, abis))
+    }
+
+    private val abis = listOf("arm64-v8a", "armeabi-v7a")
+
+    private fun apk(abi: String) =
+        ReleaseAsset("ytDownloader_1.2.0_$abi.apk", "${UpdateAsset.DOWNLOAD_PREFIX}v1.2.0/ytDownloader_1.2.0_$abi.apk")
+
+    @Test
+    fun appInfoButtonDownloadsApkWhenAssetMatchesAbi() {
+        val newer = AppUpdateResult.NewVersion("v1.2.0", RELEASE_PAGE, listOf(apk("armeabi-v7a"), apk("arm64-v8a")))
+        assertEquals(UpdateLink(apk("arm64-v8a").url, apk = true), updateLink(newer, abis))
+        // 가짜 ABI 목록: 앞쪽 ABI 를 따른다, 맞는 ABI 가 없으면 릴리스 페이지.
+        assertEquals(UpdateLink(apk("armeabi-v7a").url, apk = true), updateLink(newer, listOf("armeabi-v7a", "arm64-v8a")))
+        assertEquals(UpdateLink(RELEASE_PAGE, apk = false), updateLink(newer, listOf("x86_64")))
+        assertEquals(UpdateLink(RELEASE_PAGE, apk = false), updateLink(newer, emptyList()))
+    }
+
+    private companion object {
+        const val RELEASE_PAGE = "https://github.com/gloriouslegacy/ytDownloaderAndriod/releases/tag/v1.2.0"
     }
 }

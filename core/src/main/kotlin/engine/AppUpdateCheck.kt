@@ -5,7 +5,9 @@ import io.github.gloriouslegacy.ytdownloader.port.Http
 import io.github.gloriouslegacy.ytdownloader.port.IoResult
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
 import io.github.gloriouslegacy.ytdownloader.port.Logger
+import io.github.gloriouslegacy.ytdownloader.rules.ReleaseAsset
 import io.github.gloriouslegacy.ytdownloader.rules.ToolSources
+import io.github.gloriouslegacy.ytdownloader.rules.UpdateAsset
 import io.github.gloriouslegacy.ytdownloader.rules.Versions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,10 +17,14 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** F12 확인 결과. 문구는 :app(배너 "새 버전 vX.Y.Z 있음", 수동 "최신 버전이에요"·"업데이트를 확인하지 못했어요"). */
 sealed interface AppUpdateResult {
-    /** tag 는 정식 semver 를 통과한 값, url 은 이 레포 릴리스 페이지(ToolSources.appReleasePage). */
+    /**
+     * tag 는 정식 semver 를 통과한 값, url 은 이 레포 릴리스 페이지(ToolSources.appReleasePage),
+     * assets 는 UpdateAsset.parse 결과(검증 전, UpdateAsset.pick 으로 고른다).
+     */
     data class NewVersion(
         val tag: String,
         val url: String,
+        val assets: List<ReleaseAsset> = emptyList(),
     ) : AppUpdateResult
 
     /** 최신이거나, 최신 태그가 프리릴리스·비 semver 라 무시함. */
@@ -77,7 +83,7 @@ class AppUpdateCheck(
     private fun evaluate(json: String): Pair<AppUpdateResult, String> {
         val tag = ToolSources.latestTag(json) ?: return AppUpdateResult.Failed(AppUpdateFailure.BadRelease) to "tag_name missing"
         return if (Versions.isNewer(tag, current)) {
-            AppUpdateResult.NewVersion(tag, ToolSources.appReleasePage(json)) to ""
+            AppUpdateResult.NewVersion(tag, ToolSources.appReleasePage(json), UpdateAsset.parse(json)) to ""
         } else {
             AppUpdateResult.UpToDate to "current=$current"
         }

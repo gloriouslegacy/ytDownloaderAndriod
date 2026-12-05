@@ -1,5 +1,6 @@
 package io.github.gloriouslegacy.ytdownloader.ui.settings
 
+import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,7 +98,8 @@ fun SettingsScreen(
             DefaultsSection(state, onAction)
             NotifSection(state.settings.notify, notifEnabled, onAction)
             ToolsSection(state.tools, state.settings.ytdlpLastCheck, onAction)
-            AppInfoSection(state.appChecking, state.appResult, onAction)
+            // 파라미터 6개 상한(detekt LongParameterList) 때문에 라우트가 아닌 여기서 기기 ABI 를 읽는다.
+            AppInfoSection(state.appChecking, state.appResult, remember { Build.SUPPORTED_ABIS.toList() }, onAction)
         }
     }
 }

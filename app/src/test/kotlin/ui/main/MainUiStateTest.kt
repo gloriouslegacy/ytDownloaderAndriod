@@ -15,6 +15,7 @@ import io.github.gloriouslegacy.ytdownloader.model.Stage
 import io.github.gloriouslegacy.ytdownloader.model.Subs
 import io.github.gloriouslegacy.ytdownloader.model.ToolFailure
 import io.github.gloriouslegacy.ytdownloader.model.ToolsState
+import io.github.gloriouslegacy.ytdownloader.rules.ReleaseAsset
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -120,7 +121,7 @@ class MainUiStateTest {
         val update = AppUpdateResult.NewVersion("v1.2.0", "https://github.com/x/releases/tag/v1.2.0")
         val off = MainInputs(notifEnabled = false)
         assertEquals(
-            listOf(MainBanner.ToolsPreparing, MainBanner.AppUpdate("v1.2.0", update.url), MainBanner.NotifOff),
+            listOf(MainBanner.ToolsPreparing, MainBanner.AppUpdate("v1.2.0", update.url, apk = false), MainBanner.NotifOff),
             state(tools = ToolsState.Preparing, inputs = off.copy(appUpdate = update)).banners,
         )
         assertEquals(
@@ -129,6 +130,20 @@ class MainUiStateTest {
         )
         assertEquals(listOf(MainBanner.ToolsReady), state(inputs = MainInputs(toolsReadyFlash = true)).banners)
         assertEquals(emptyList(), state(inputs = MainInputs(appUpdate = AppUpdateResult.UpToDate)).banners)
+    }
+
+    // F12 변경: 기기 ABI 에 맞는 APK asset 이 있으면 [APK 내려받기](그 URL), 없으면 [릴리스 페이지 열기]
+    @Test
+    fun appUpdateBannerPicksApkForDeviceAbi() {
+        val page = "https://github.com/gloriouslegacy/ytDownloaderAndriod/releases/tag/v1.2.0"
+        val apkUrl = "https://github.com/gloriouslegacy/ytDownloaderAndriod/releases/download/v1.2.0/ytDownloader_1.2.0_arm64-v8a.apk"
+        val update = AppUpdateResult.NewVersion("v1.2.0", page, listOf(ReleaseAsset("ytDownloader_1.2.0_arm64-v8a.apk", apkUrl)))
+
+        fun banner(abis: List<String>) = state(inputs = MainInputs(appUpdate = update, abis = abis)).banners.single()
+        assertEquals(MainBanner.AppUpdate("v1.2.0", apkUrl, apk = true), banner(listOf("arm64-v8a", "armeabi-v7a")))
+        assertEquals(MainBanner.AppUpdate("v1.2.0", page, apk = false), banner(listOf("armeabi-v7a")))
+        assertEquals(MainBanner.AppUpdate("v1.2.0", page, apk = false), banner(listOf("fake-abi", "x86")))
+        assertEquals(MainBanner.AppUpdate("v1.2.0", page, apk = false), banner(emptyList()))
     }
 
     @Test

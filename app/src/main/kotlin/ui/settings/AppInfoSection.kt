@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.gloriouslegacy.ytdownloader.BuildConfig
 import io.github.gloriouslegacy.ytdownloader.R
 import io.github.gloriouslegacy.ytdownloader.engine.AppUpdateResult
+import io.github.gloriouslegacy.ytdownloader.rules.UpdateAsset
 import io.github.gloriouslegacy.ytdownloader.ui.TextRes
 import io.github.gloriouslegacy.ytdownloader.ui.Texts
 import io.github.gloriouslegacy.ytdownloader.ui.resolve
@@ -24,14 +25,28 @@ fun appUpdateNote(result: AppUpdateResult?): TextRes? =
         is AppUpdateResult.Failed -> TextRes(Texts.appUpdateFailure(result.code))
     }
 
-/** `btn-app-open-release` 은 새 버전일 때만, 그 릴리스 페이지로. */
-fun releaseUrl(result: AppUpdateResult?): String? = (result as? AppUpdateResult.NewVersion)?.url
+/** 새 버전 버튼이 브라우저로 열 URL. apk 면 [APK 내려받기], 아니면 [릴리스 페이지 열기]. */
+data class UpdateLink(
+    val url: String,
+    val apk: Boolean,
+)
 
-/** F12 앱 정보: 현재 버전, [업데이트 확인], 결과 문구, 새 버전이면 [릴리스 페이지 열기]. */
+/** `btn-app-open-release` 은 새 버전일 때만: 기기 ABI(앞쪽 우선)에 맞는 APK asset 이 있으면 그 URL, 없으면 릴리스 페이지. */
+fun updateLink(
+    result: AppUpdateResult?,
+    abis: List<String>,
+): UpdateLink? {
+    val newer = result as? AppUpdateResult.NewVersion ?: return null
+    val apk = UpdateAsset.pick(newer.tag.removePrefix("v"), newer.assets, abis)
+    return UpdateLink(apk ?: newer.url, apk != null)
+}
+
+/** F12 앱 정보: 현재 버전, [업데이트 확인], 결과 문구, 새 버전이면 [APK 내려받기] 또는 [릴리스 페이지 열기]. abis 는 Build.SUPPORTED_ABIS 순서. */
 @Composable
 fun AppInfoSection(
     checking: Boolean,
     result: AppUpdateResult?,
+    abis: List<String>,
     onAction: (SettingsAction) -> Unit,
 ) {
     SectionTitle(R.string.settings_app_info)
@@ -43,9 +58,9 @@ fun AppInfoSection(
         }
     }
     NoteText(appUpdateNote(result)?.resolve(), "app-update-msg")
-    releaseUrl(result)?.let { url ->
-        OutlinedButton(onClick = { onAction(SettingsAction.OpenRelease(url)) }, modifier = Modifier.testTag("btn-app-open-release")) {
-            Text(stringResource(R.string.common_open_release))
+    updateLink(result, abis)?.let { link ->
+        OutlinedButton(onClick = { onAction(SettingsAction.OpenRelease(link.url)) }, modifier = Modifier.testTag("btn-app-open-release")) {
+            Text(stringResource(if (link.apk) R.string.app_download_apk else R.string.common_open_release))
         }
     }
 }

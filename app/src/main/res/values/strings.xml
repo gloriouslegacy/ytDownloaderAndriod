@@ -8,6 +8,7 @@
     <string name="common_retry">Retry</string>
     <string name="common_allow">Allow</string>
     <string name="common_open_release">Open Release Page</string>
+    <string name="app_download_apk">Download APK</string>
     <string name="common_notif_off">Notifications are off. Allow them to see progress in the status bar.</string>
     <string name="common_up_to_date">You\'re on the latest version</string>
 
