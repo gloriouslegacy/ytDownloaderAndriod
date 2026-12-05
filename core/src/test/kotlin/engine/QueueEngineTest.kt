@@ -332,7 +332,53 @@ class QueueEngineTest {
             advanceTimeBy(99)
             assertEquals(emptyList<String>(), engine.logs.value)
             advanceTimeBy(2)
-            assertEquals(lines, engine.logs.value)
+            assertEquals(listOf("── https://youtu.be/u1 ──") + lines, engine.logs.value)
+        }
+
+    @Test
+    fun t7_6_clearLogsEmptiesAtOnceKeepsRunningItemAndNewLinesAccumulate() =
+        runTest {
+            runner.enqueue(Script(listOf("[youtube] u1: one"), hold = true), Script(listOf("[youtube] u2: two"), hold = true))
+            val engine = started()
+            engine.add(urls(1, 2))
+            advanceUntilIdle()
+            assertEquals(2, engine.logs.value.size)
+            engine.post(QueueInput.ClearLogs)
+            runCurrent()
+            assertEquals(emptyList<String>(), engine.logs.value)
+            assertTrue(engine.item(1).state is ItemState.Running)
+            engine.post(QueueInput.Skip(ItemId(1)))
+            advanceUntilIdle()
+            assertEquals(listOf("── https://youtu.be/u2 ──", "[youtube] u2: two"), engine.logs.value)
+        }
+
+    @Test
+    fun t7_7_headerLineBeforeEachStartAndRetryUsesTitleWhenKnown() =
+        runTest {
+            val entry = entryLine("""{"_type":"video","id":"v1","title":"A","ext":"mp4"}""")
+            val fail = Script(listOf(entry, "ERROR: [youtube] v1: Video unavailable"), exit = Exit.Code(1))
+            runner.enqueue(fail, Script(listOf("[youtube] v1: again"), hold = true))
+            val engine = started()
+            engine.add(urls(1))
+            advanceUntilIdle()
+            assertEquals("A", engine.item(1).title)
+            engine.post(QueueInput.Retry(ItemId(1)))
+            advanceUntilIdle()
+            val expected = listOf("── https://youtu.be/u1 ──", "ERROR: [youtube] v1: Video unavailable", "── A ──", "[youtube] v1: again")
+            assertEquals(expected, engine.logs.value)
+        }
+
+    @Test
+    fun t7_7_skipHeaderOfNextItemComesAfterLinesEmittedWhileCancelWaits() =
+        runTest {
+            // 항목1 은 1초마다 한 줄, 취소(리퍼)는 3초 걸린다 — 그동안 나온 줄이 항목2 머리줄보다 앞서야 한다(F7).
+            val engine = started(SlowCancelRunner(runner))
+            runner.enqueue(Script(listOf("a1", "a2", "a3"), delayMs = 1_000, hold = true), Script(listOf("b1"), hold = true))
+            engine.add(urls(1, 2))
+            advanceTimeBy(1_500)
+            engine.post(QueueInput.Skip(ItemId(1)))
+            advanceUntilIdle()
+            assertEquals(listOf("── https://youtu.be/u1 ──", "a1", "a2", "a3", "── https://youtu.be/u2 ──", "b1"), engine.logs.value)
         }
 
     @Test

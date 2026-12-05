@@ -106,7 +106,9 @@ class QueueEngine(
 
     private val inbox = Channel<Msg>(Channel.UNLIMITED)
     private val effects = Channel<QueueEffect>(Channel.UNLIMITED)
-    private val logLines = Channel<String>(Channel.UNLIMITED)
+
+    /** null 은 [지우기](F7) — 줄과 같은 채널로 보내 앞뒤 순서를 지킨다. */
+    private val logLines = Channel<String?>(Channel.UNLIMITED)
     private val viewFlow = MutableStateFlow(QueueView(emptyList(), stopped = false, toolGate = false))
     private val logFlow = MutableStateFlow<List<String>>(emptyList())
     private val eventFlow = MutableSharedFlow<QueueEvent>(extraBufferCapacity = EVENT_BUFFER)
@@ -115,7 +117,10 @@ class QueueEngine(
             ports,
             history,
             runScope = CoroutineScope(scope.coroutineContext + io),
+            // 작업자는 앞 실행의 취소 대기(≤3초)가 끝난 뒤 StartRun 에서만 newJob 을 부른다 — 머리줄을 여기서 넣어야
+            // 앞 항목의 마지막 줄 뒤·이 실행의 첫 줄 앞에 온다(F7).
             newJob = { item ->
+                logLines.trySend(LogBuffer.header(item.title ?: item.url))
                 DownloadJob(ports, tools, { running, title -> post(QueueInput.Progressed(item.id, item.attempt, running, title)) }) {
                     logLines.trySend(it)
                 }
@@ -141,9 +146,12 @@ class QueueEngine(
         scope.launch { for (effect in effects) isolated(ports.logger, effect, { worker.failStart(effect) }) { worker.execute(effect) } }
         scope.launch {
             for (first in logLines) {
-                delay(LOG_BATCH_MS)
+                if (first != null) delay(LOG_BATCH_MS)
+                val rest = generateSequence { logLines.tryReceive().takeIf { it.isSuccess } }.map { it.getOrThrow() }
                 logFlow.value =
-                    generateSequence { logLines.tryReceive().getOrNull() }.fold(LogBuffer.append(logFlow.value, first), LogBuffer::append)
+                    (sequenceOf(first) + rest).fold(logFlow.value) { acc, line ->
+                        if (line == null) emptyList() else LogBuffer.append(acc, line)
+                    }
             }
         }
     }
@@ -156,7 +164,7 @@ class QueueEngine(
     ): EnqueueOutcome = CompletableDeferred<EnqueueOutcome>().also { inbox.send(Msg.Intake(text, options, origin, it)) }.await()
 
     /**
-     * 명령 입력(Skip·StopAll·Resume·Retry·Delete·ClearDone, 서비스 시간 한도 SystemLimit — F10·T10.6). 결과는 [queue] 로 본다.
+     * 명령 입력(Skip·StopAll·Resume·Retry·Delete·ClearDone·ClearLogs, 서비스 시간 한도 SystemLimit — F10·T10.6). 결과는 [queue] 로 본다.
      * 무제한 채널이라 닫히기 전에는 실패하지 않는다.
      */
     fun post(input: QueueInput) {
@@ -192,6 +200,11 @@ class QueueEngine(
 
     /** ItemFinished 는 버리지 않게 suspend emit 으로, 효과(Drained 포함)를 작업자에 넘기기 전에 낸다 — 구독자가 버퍼만큼 밀리면 액터가 기다린다. */
     private suspend fun apply(input: QueueInput): List<QueueEffect> {
+        if (input == QueueInput.ClearLogs) {
+            logLines.trySend(null)
+            ports.logger.log(LogLevel.Debug, "logs.clear", emptyMap())
+            return emptyList()
+        }
         val runningId = state.items.firstOrNull { it.state is ItemState.Running }?.id
         val t = QueueMachine.apply(state, input)
         state = t.state

@@ -5,6 +5,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import io.github.gloriouslegacy.ytdownloader.port.Clock
+import io.github.gloriouslegacy.ytdownloader.port.LogLevel
 import io.github.gloriouslegacy.ytdownloader.port.Paths
 import io.github.gloriouslegacy.ytdownloader.port.Ports
 import io.github.gloriouslegacy.ytdownloader.port.ToolPaths
@@ -21,10 +22,14 @@ internal object SystemClock : Clock {
  * 작업 폴더는 `noBackupFilesDir/work`, 도구는 nativeLibraryDir 의 `libffmpeg.so`·`libqjs.so`(D14).
  */
 object PlatformPorts {
-    fun create(context: Context): Ports {
+    /** [minLogLevel] 아래 로그는 버린다(F14, app 이 BuildConfig.DEBUG 로 정함). */
+    fun create(
+        context: Context,
+        minLogLevel: LogLevel = LogLevel.Debug,
+    ): Ports {
         val app = context.applicationContext
         val paths = paths(app)
-        val logger = LogcatLogger()
+        val logger = LevelFilterLogger(minLogLevel, LogcatLogger())
         val pkg = app.packageManager.getPackageInfo(app.packageName, 0)
         return Ports(
             runner = LibraryYtDlpRunner(ProcessReaper(logger), logger),

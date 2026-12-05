@@ -60,11 +60,21 @@ fun LogPanel(
                 TextButton(onClick = { onAction(MainAction.CopyLog) }, modifier = Modifier.testTag("btn-log-copy")) {
                     Text(stringResource(R.string.log_copy))
                 }
+                TextButton(
+                    onClick = { onAction(MainAction.ClearLog) },
+                    modifier = Modifier.testTag("btn-log-clear"),
+                    enabled = canClearLog(logs),
+                ) {
+                    Text(stringResource(R.string.log_clear))
+                }
             }
             if (expanded) LogLines(logs)
         }
     }
 }
+
+/** [지우기](F7)는 줄이 있을 때만 활성. */
+internal fun canClearLog(logs: List<String>): Boolean = logs.isNotEmpty()
 
 @Composable
 private fun LogLines(logs: List<String>) {

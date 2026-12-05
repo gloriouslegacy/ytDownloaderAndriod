@@ -56,6 +56,9 @@ sealed interface MainAction {
     /** 로그 [복사](F7): 지금 로그 전체를 [MainMessage.CopyLog] 로 낸다. */
     data object CopyLog : MainAction
 
+    /** 로그 [지우기](F7): QueueInput.ClearLogs — 확인 창 없이 버퍼를 비운다. */
+    data object ClearLog : MainAction
+
     /** 알림을 보낼 수 있는지(F10, NotifPermission.enabled). 화면이 다시 보일 때마다 보낸다. */
     data class NotifPermissionChanged(
         val enabled: Boolean,
@@ -166,6 +169,7 @@ class MainViewModel(
             is MainAction.Command -> engine.command(action.input)
             MainAction.RetryTools -> viewModelScope.launch { engine.prepareTools() }
             MainAction.CopyLog -> messageFlow.tryEmit(MainMessage.CopyLog(logClipText(engine.logs.value)))
+            MainAction.ClearLog -> engine.command(QueueInput.ClearLogs)
             is MainAction.NotifPermissionChanged -> inputs.update { it.copy(notifEnabled = action.enabled) }
             is MainAction.Option -> onOption(action)
         }

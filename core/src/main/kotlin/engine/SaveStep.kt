@@ -7,6 +7,7 @@ import io.github.gloriouslegacy.ytdownloader.port.IoResult
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
 import io.github.gloriouslegacy.ytdownloader.port.Logger
 import io.github.gloriouslegacy.ytdownloader.port.MediaSaver
+import io.github.gloriouslegacy.ytdownloader.rules.LogRedact
 import io.github.gloriouslegacy.ytdownloader.rules.RunMarker
 import io.github.gloriouslegacy.ytdownloader.rules.SaveFolder
 import io.github.gloriouslegacy.ytdownloader.rules.SaveTarget
@@ -71,7 +72,7 @@ internal class SaveStep(
         //   다시 볼 조건: 긴 재생목록에서 작업 폴더 공간 부족이 보이면 WorkDir.deleteFile 추가.
         return when (val r = media.save(path, target.rel, target.name, target.mime)) {
             is IoResult.Ok -> {
-                log(LogLevel.Debug, "media.save", "ok" to true, "rel" to target.rel, "ms" to msSince(started))
+                log(LogLevel.Info, "media.save", "ok" to true, "rel" to target.rel, "ms" to msSince(started))
                 SaveOutcome.Saved(location.copy(uri = r.value))
             }
             is IoResult.Err -> {
@@ -94,7 +95,7 @@ internal class SaveStep(
         cause: String,
         path: String?,
     ): SaveOutcome {
-        log(LogLevel.Warn, "media.save", "ok" to false, "cause" to cause, "file" to path)
+        log(LogLevel.Warn, "media.save", "ok" to false, "cause" to cause, "file" to path?.let(LogRedact::path))
         return SaveOutcome.Failed(cause)
     }
 

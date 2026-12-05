@@ -50,12 +50,13 @@ class DownloadJobTest {
     private val media = FakeMediaSaver()
     private val progress = mutableListOf<Pair<ItemState.Running, String?>>()
     private val logs = mutableListOf<String>()
+    private val logger = RecordingLogger()
 
     private fun job(
         dir: WorkDir = workDir,
         clock: Clock = FixedClock(),
     ) = DownloadJob(
-        Ports(runner, FakeTools(), FakeHttp(), FakeTextStore(), dir, media, clock, RecordingLogger()),
+        Ports(runner, FakeTools(), FakeHttp(), FakeTextStore(), dir, media, clock, logger),
         ToolPaths("/t/ffmpeg", "/t/qjs"),
         { running, title -> progress += running to title },
         { logs += it },
@@ -359,5 +360,55 @@ class DownloadJobTest {
             assertEquals(saveFailed, run(single(), file(path = "/work/7/abc\\u0000.mp4")))
             assertEquals(saveFailed, run(single(), file(path = "/work/7/")))
             assertTrue(media.saved.isEmpty())
+        }
+
+    private fun tail() = logger.entries.filter { it.event == "ytdlp_tail" }
+
+    // T14.2 실패 시도 tail: 50줄 미만은 전부, 진행 줄 제외, item·attempt 상관 ID, i=1..k
+    @Test
+    fun t14_2_failedAttemptLogsTailWithoutProgressLines() =
+        runTest {
+            val text = (1..11).map { "line $it" } + "ERROR: HTTP Error 403"
+            runner.enqueue(Script(listOf("[download]  10.0% of 5.00MiB") + text, exit = Exit.Code(1)))
+            job().run(item())
+            val tail = tail()
+            assertTrue(tail.all { it.level == LogLevel.Warn && it.fields["item"] == 7L && it.fields["attempt"] == 1 })
+            assertEquals((1..12).toList(), tail.map { it.fields["i"] })
+            assertEquals(text, tail.map { it.fields["line"] })
+        }
+
+    // T14.2 300줄 → 마지막 50줄, 한 줄 2,000자 상한(F7 LogBuffer 규칙)
+    @Test
+    fun t14_2_failedAttemptKeepsLast50LinesCut() =
+        runTest {
+            val long = "x".repeat(2_500)
+            val text = (1..299).map { "line $it" } + long
+            runner.enqueue(Script(text, exit = Exit.Code(1)))
+            job().run(item())
+            val lines = tail().map { it.fields["line"] }
+            assertEquals(text.takeLast(50).dropLast(1) + ("x".repeat(2_000) + "…"), lines)
+            assertEquals(50, tail().last().fields["i"])
+        }
+
+    // T14.3 완료·건너뜀(이미 있음)·사용자 중지/삭제(cancelRun) 시도는 tail 없음. 성공 측정 이벤트는 Info, 파일 경로는 가림
+    @Test
+    fun t14_3_noTailUnlessFailed() =
+        runTest {
+            run(single(), "WARNING: slow", file())
+            val info = logger.entries.filter { it.event == "run.exit" || (it.event == "media.save" && it.fields["ok"] == true) }
+            assertEquals(listOf(LogLevel.Info, LogLevel.Info), info.map { it.level })
+            run(single("Other"), file(path = "/etc/My Title.mp4"))
+            assertEquals("/etc/***.mp4", logger.entries.last { it.event == "media.save" }.fields["file"])
+            // 첫 실행이 저장한 "Lo-fi Mix [best].mp4" 가 이제 있음
+            runner.enqueue(Script(listOf("WARNING: slow", single()), hold = true))
+            assertTrue(job().run(item()) is RunResult.Done)
+            runner.enqueue(Script(listOf("WARNING: slow"), hold = true))
+            val job = job()
+            // FakeRunner 의 취소 신호는 runId 별 — 위 "이미 있음" 취소와 겹치지 않게 다른 시도 번호
+            val running = async { job.run(item().copy(attempt = 2)) }
+            yield()
+            job.cancelRun()
+            assertFailsWith<CancellationException> { running.await() }
+            assertTrue(tail().isEmpty())
         }
 }

@@ -1,6 +1,7 @@
 package io.github.gloriouslegacy.ytdownloader.rules
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LogBufferTest {
@@ -25,6 +26,15 @@ class LogBufferTest {
     fun keepsLineOfExactly2000Chars() {
         val line = "a".repeat(2_000)
         assertEquals(listOf(line), LogBuffer.append(emptyList(), line))
+    }
+
+    // T7.7 머리줄도 2,000자 상한에 포함
+    @Test
+    fun headerIsSymbolsAroundNameAndObeysCharLimit() {
+        assertEquals("── A ──", LogBuffer.header("A"))
+        val cut = LogBuffer.append(emptyList(), LogBuffer.header("a".repeat(2_000))).single()
+        assertEquals(2_001, cut.length)
+        assertTrue(cut.endsWith("…"))
     }
 
     @Test

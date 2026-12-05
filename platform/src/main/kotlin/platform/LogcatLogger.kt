@@ -19,6 +19,20 @@ internal fun formatLogLine(
 
 private fun escapeControl(s: String): String = CONTROL_CHARS.replace(s) { "\\x%02x".format(it.value[0].code) }
 
+/** F14: [minLevel] 아래 레벨은 버리고 나머지만 [delegate] 로 넘긴다(릴리스 Info, 디버그 Debug). */
+internal class LevelFilterLogger(
+    private val minLevel: LogLevel,
+    private val delegate: Logger,
+) : Logger {
+    override fun log(
+        level: LogLevel,
+        event: String,
+        fields: Map<String, Any?>,
+    ) {
+        if (level >= minLevel) delegate.log(level, event, fields)
+    }
+}
+
 /** Logger(D10): 태그 `ytd`, 형식은 [formatLogLine]. */
 internal class LogcatLogger : Logger {
     override fun log(

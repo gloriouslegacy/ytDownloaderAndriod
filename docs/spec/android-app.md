@@ -118,6 +118,9 @@
 인터페이스: core rules `ProgressParser.parseLine`·`LogBuffer` · `QueueView` 의 진행·단계·로그 스냅샷
 배치: core rules/ProgressParser·rules/LogBuffer · app ui/main/QueueRow·LogPanel · ~280 (테스트 ~160)
 테스트: T7.1 진행 줄 파싱(%, 단위, ETA, n/m) / T7.2 이상한 줄 무시 / T7.5 단계 전환(다운로드→변환→저장) / T7.3 로그 5,000줄 상한 / T7.4 알림 갱신 1초 제한
+[변경 2026-12-05 · 원인: 사용자 요청 · spec-reviewer 예측: 없음] 로그 영역에 [지우기](`btn-log-clear`, "지우기"/"Clear") 추가 — 누르면 버퍼를 즉시 비우고 이후 줄은 다시 쌓인다(확인 창 없음, 진행 중 항목에 영향 없음). 항목이 시작될 때마다(재시도 포함) 머리줄 `── <표시 이름> ──` 을 먼저 넣는다(표시 이름 = 그 시점 항목 제목, 모르면 URL. 머리줄도 2,000자·5,000줄 상한에 포함). [지우기]는 줄이 있을 때만 활성, 엔진 진입은 기존 명령 경로(`post`/`command`)에 명령 하나 추가. 불변: 진행 해석·5,000줄 상한·[복사](머리줄은 복사 내용에 포함)·F14 tail(로그 버퍼와 독립). 완료 기준: T7.6·T7.7 통과. 테스트 T7.6 [지우기] 뒤 비고 새 줄은 쌓임 / T7.7 항목 시작·재시도 때 머리줄 1개 · 사용자 답
+- 확정: 정책 2026-12-05
+- 상태: 완료 2026-12-05 (변경분)
 
 ## F8 다운로드 기록
 조건: S9-1~5, Q3
@@ -204,6 +207,38 @@
 [변경 2026-12-01 · 원인: 사용자 요청 · spec-reviewer 예측: 없음] 출력에 초보자용 설치 매뉴얼 `ytDownloader_<VERSION>_install-guide.html` 추가(원본 `docs/guide/install.html`, `__VERSION__` 을 워크플로가 치환, Release·수동 실행 아티팩트 모두 첨부, 사용자 답)
 테스트: T13.1 워크플로 성공 / 수동 점검 목록: 포맷 7종 실제 다운로드(QuickJS 경유), 공유 진입, 앱 닫은 뒤 완료, 알림, 공용 폴더 노출, 업데이트 설치
 
+## F14 로그 정책 (Logcat)
+조건: design/baseline.md D10
+입력: engine·platform·app 이 `Logger` 로 보내는 이벤트, 실패로 끝난 항목의 yt-dlp 출력 줄.
+출력: 릴리스 빌드는 Info·Warn·Error 만 Logcat 에 쓰고 Debug 는 버린다. 디버그 빌드는 전부. D10 측정 이벤트 중 지금 Debug 인 것(성공 저장 `media.save ms`, 종료 코드 0)은 Info 로 올린다. 필드 `file`(작업 폴더 파일 경로)은 빌드 종류와 무관하게 마지막 조각의 파일 이름을 `***` 로 가리고 폴더와 확장자(마지막 점 뒤)만 남긴다. 항목이 실패(F5 `Failed`)로 끝나면 그 시도의 yt-dlp 원문 중 `[download]` 진행 줄을 뺀 마지막 50줄을 Warn 이벤트 `ytdlp_tail item=<id> attempt=<n> i=<k> line=<원문>` 으로 한 줄씩 남긴다(가림 없음, F7 의 한 줄 2,000자 상한 적용).
+예시: `file=/data/user/0/<앱>/no_backup/work/12/My Title.mp4` → `file=/data/user/0/<앱>/no_backup/work/12/***.mp4`. / `Title.f137.mp4.part` → `***.part`. / 실패 시도의 (진행 줄 뺀) 출력이 12줄 → `ytdlp_tail` 12개(i=1..12), 300줄 → 마지막 50줄.
+예외: 확장자 없는 이름 → `폴더/***`, 폴더 없는 이름 → `***.<확장자>`, 빈 값 → 그대로. `rel`(MediaStore 상대 폴더, 끝 `/`, 파일 이름 없음)은 그대로. 완료·건너뜀·사용자가 중지·삭제한 항목은 원문을 Logcat 에 쓰지 않는다. 재생목록 항목은 그 시도 전체 출력 기준. 인자 마스킹 `YtDlpArgs.maskForLog` 는 대상 목록이 생길 때(쿠키 도입) 연결한다 — 이번 범위 밖.
+가정: `ytdlp_tail` 원문·예외 문자열(`detail`·`error` 필드)·폴더 이름(업로더·재생목록)에는 파일 이름·제목이 남을 수 있다(사용자가 원문 그대로를 고름, Logcat 은 adb 로만 보임). LogcatLogger 의 기존 제어문자 이스케이프는 유지하고, Logcat 한 항목 바이트 상한을 넘는 긴 줄은 잘릴 수 있다(허용).
+불변: 이벤트 이름·`event key=value` 형식·태그 `ytd`(D10), 디버그 빌드는 모든 레벨 출력.
+- 확정: 정책 2026-12-05
+- 상태: 완료 2026-12-05
+상태 변화: 없음(Logcat 만).
+완료 기준: T14.1~T14.4 통과(릴리스 설정 로거가 Debug 를 버리고, `file` 값에 파일 이름이 남지 않으며, 실패 항목의 마지막 50줄이 Warn 으로 남는다).
+인터페이스: core rules `LogRedact.path(String): String`(순수) · engine 실패 종료 처리에서 `ytdlp_tail` 기록(기존 진행 줄 뺀 notes 버퍼 사용) · platform 레벨 필터(LogcatLogger 를 감싸는 필터 또는 최저 레벨 인자 — JVM 에서 가짜 위임 대상으로 시험 가능한 꼴, 값은 app 이 `BuildConfig.DEBUG` 로 정해 넘김)
+배치: core rules/LogRedact·engine/DownloadJob·SaveStep · platform LogcatLogger·PlatformPorts · app App.kt · ~90 (테스트 ~90)
+테스트: T14.1 경로 가림(폴더·확장자 유지, 점 여럿, 확장자 없음, 폴더 없음, 빈 값) / T14.2 실패 시도 tail(50줄 미만·초과, 진행 줄 제외) / T14.3 완료·건너뜀·중지 항목은 tail 없음 / T14.4 최저 레벨 Info 면 Debug 버림(가짜 위임 대상)
+[변경 2026-12-05 · 원인: 사용자 요청 · spec-reviewer 예측: 없음] 신설(baseline D10 "실패 시 마지막 50줄" 구현 + 릴리스 레벨·경로 가림), 사용자 답
+
+## F15 앱 아이콘
+조건: 사용자 요청(2026-12-05), Mac 버전과 같은 모양
+입력: 없음(정적 리소스).
+출력: 런처 아이콘 = 적응형 아이콘. 배경 단색 `#3A6EA5`, 전경 흰색 다운로드 화살표(세로 막대 + 아래 꺾쇠 + 밑줄, 끝이 둥근 선 — `ytDownloaderMac/src-tauri/icons/icon.svg` 좌표: 막대 y270→600, 꺾쇠 (372,470)-(512,610)-(652,470), 밑줄 y740, 선 굵기 72)를 벡터로 그린다(화살표 외접원 지름이 66dp 이하가 되게 축소, 약 0.1dp/단위, 108dp 캔버스 가운데). 흑백 레이어(Android 13+ 테마 아이콘)는 같은 전경 벡터. 매니페스트 `android:icon`·`android:roundIcon` 지정.
+예시: 원형 마스크 런처 → 파란 원 안 흰 화살표. / 테마 아이콘 켬 → 시스템 색의 흑백 화살표. / 예외: 사각·물방울 마스크 → 밑줄의 둥근 끝까지 안전 영역 안이라 잘리지 않음.
+예외: 전경은 108dp 캔버스의 안전 영역(지름 66dp) 안에 둔다. 비트맵 PNG 는 만들지 않는다(minSdk 29 라 적응형만). 알림 작은 아이콘은 지금처럼 시스템 아이콘(변경 없음).
+상태 변화: 없음.
+완료 기준: 디버그 APK 를 설치하면 런처에 파란 배경·흰 화살표 아이콘이 잘리지 않고 보이고, 테마 아이콘 켬에서 흑백으로 보인다(에뮬레이터 스크린샷).
+인터페이스: res `mipmap-anydpi-v26/ic_launcher.xml`·`ic_launcher_round.xml`, `drawable/ic_launcher_foreground.xml`, `values/ic_launcher_colors.xml`(색 `ic_launcher_background`), `AndroidManifest.xml`
+배치: app/src/main/res · app/src/main/AndroidManifest.xml · ~60
+테스트: T15.1 `assembleDebug`·`lint` 통과 / 수동: 에뮬레이터 런처 스크린샷(기본·테마 아이콘)
+[변경 2026-12-05 · 원인: 사용자 요청 · spec-reviewer 예측: 없음] 신설, Mac 아이콘을 벡터로 다시 그림(사용자 답)
+- 확정: 정책 2026-12-05
+- 상태: 완료 2026-12-05
+
 ## 변경 위험 (spec-reviewer 2026-12-01)
 F4/F5 출력 높음 공유 [시작] × 중지 상태 모순 → 사용자 답: 공유 [시작]은 큐 재개(F4)
 F1 가정 높음 Android 10+ 실행 파일 제약(W^X)·QuickJS 정적 빌드 실행 여부 → spike 로 실측(A1·A2)
@@ -221,3 +256,11 @@ F13 출력 중간 ABI 별 versionCode·수동 실행·버전 표기 → F13 에 
 F8/F10 입력 낮음 실패 행·재생목록 완료 알림 탭 동작 → 명시(메인 결정)
 F3/F4 예외 낮음 64KB 단위·잘린 URL → 64KiB 바이트, 걸친 토큰 버림(메인 결정)
 F7 출력 낮음 단계 전환 조건 없음 → 줄 종류 기준으로 명시(메인 결정)
+
+## 변경 위험 (spec-reviewer 2026-12-05)
+F14 예시·완료 기준 높음 `rel` 은 폴더 값(끝 `/`)이라 가림 대상 불명 → 가림은 `file` 만, `rel` 그대로(메인 결정, 재검토 1회)
+F14 출력 중간 D10 측정 이벤트 일부가 Debug 라 릴리스에서 사라짐 → Info 로 올림(메인 결정)
+F14 출력 중간 tail 에 `[download]` 진행 줄 포함 여부 → 진행 줄 제외, 기존 notes 버퍼 사용(메인 결정)
+F14 출력 중간 tail·detail 필드에 파일 이름 남음 → 가정 칸에 명시(사용자가 원문 그대로를 고름)
+F14 출력 중간 가림이 디버그에도 적용되는지 → 빌드 무관 항상(메인 결정)
+F7·F14 불변 중간 불변 줄 없음 → 추가

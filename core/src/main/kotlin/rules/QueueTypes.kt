@@ -68,6 +68,9 @@ sealed interface QueueInput {
 
     data object ClearDone : QueueInput
 
+    /** 로그 영역 [지우기](F7). 큐 상태는 바꾸지 않는다 — engine/QueueEngine 이 로그 버퍼만 비운다. */
+    data object ClearLogs : QueueInput
+
     /** attempt 가 진행 중인 시도와 다르면(건너뛴 뒤 늦게 온 결과) 무시한다. */
     data class RunFinished(
         val id: ItemId,

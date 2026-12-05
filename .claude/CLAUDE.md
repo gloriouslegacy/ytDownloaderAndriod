@@ -3,7 +3,7 @@
 Kotlin + Jetpack Compose + youtubedl-android(0.18.1) 안드로이드 앱. Mac 버전(github.com/gloriouslegacy/ytDownloaderMac)의 동작·포맷 규칙을 따르되 코드는 재사용하지 않는다.
 
 ## 문서
-- 요구사항 `docs/requirements/android-app.md` · 명세 `docs/spec/android-app.md`(F1~F13)
+- 요구사항 `docs/requirements/android-app.md` · 명세 `docs/spec/android-app.md`(F1~F15)
 - 구조 `docs/structure.md` · 기준선 ADR `docs/design/baseline.md` · spike 계획 `docs/design/spike-runtime.md` · 로드맵 `docs/roadmap.md`
 - 화면 목업 `prototype/*.html`(버리는 목업, 요소 id 는 Compose `testTag` 로 이어받음)
 

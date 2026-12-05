@@ -1,11 +1,12 @@
-# 세션 메모 (갱신 2026-12-01 · 커밋 630982e 기준, 태그 v1.0.0)
+# 세션 메모 (갱신 2026-12-05 · 태그 v1.0.0, main 에 단계 6 커밋)
 ## 끝낸 것
-- 단계 0~5 완료, v1.0.0 Release 게시(https://github.com/gloriouslegacy/ytDownloaderAndriod/releases/tag/v1.0.0): APK 2개(keystore SHA-256 2490ad13…bfdc7) + install-guide.html
-- 에뮬레이터 E1~E8·수동 점검 전부 통과, 업데이트 덮어 설치(12→22) 데이터 유지 확인. 사용자 확인: 영상·음원 다운로드와 재생 동작
-- keystore 는 레포 밖 `~/.android-release/`(credentials.txt), GitHub secrets 4개. 라이선스 GPL-3.0
+- v1.0.0 Release 게시(2026-12-01), 사용자 동작 확인
+- 단계 6(2026-12-05): F7 로그 [지우기]·항목 머리줄 `── 이름 ──`(EffectWorker StartRun 시점), F14 로그 정책(릴리스 Info 이상·`file` 파일명 가림·실패 시도 tail 50줄 Warn·D10 측정 Info 승격), F15 적응형 아이콘(#3A6EA5 + 흰 화살표 벡터, 테마 아이콘) — 리뷰 통과, 전체 테스트·lint·assembleDebug 통과, 에뮬레이터 아이콘 스크린샷 확인
+- 진행 방식 `docs/guides/run-policy.md` 작성(전부 보고하고 계속, compact 조용히)
 ## 열린 것
-- 문제 보고 오면 패치 릴리스(versionCode 2 이상)
-- 낮음 후속: 메뉴·다이얼로그 testTag 가 uiautomator 에 안 보임(별도 창), VM 단위 테스트(core testFixtures), staged 정리 포트, WorkDir 파일 1개 삭제, history load 백업, 실패 사유 대체 원문 길이 상한
-- `.claude/worktrees/agent-*` 옛 worktree 46개 남음(정리하려면 사용자 승인)
+- 패치 릴리스 v1.0.1 안 함: app/build.gradle.kts versionCode +1·versionName 1.0.1 → `v1.0.1` 태그(Actions 1회)
+- 낮음: lint ObsoleteSdkInt(mipmap-anydpi-v26 → anydpi 로 합칠 수 있음), prototype/main.html 에 `btn-log-clear` 없음, LogRedactTest 에 `.hidden` 케이스 없음, app MainViewModelTest 가 core 로그 이름 `logs.clear` 에 묶임
+- 이전 낮음 후속: 메뉴·다이얼로그 testTag uiautomator 미노출, VM 단위 테스트 testFixtures, staged 정리 포트, WorkDir 파일 1개 삭제, history load 백업, 실패 사유 대체 원문 길이 상한, `.bak` 파일 정리 없음
+- `.claude/worktrees/agent-*` 옛 worktree 46개(정리하려면 사용자 승인), `.claude/settings.json` 미추적
 ## 다음에
-- 다음 릴리스: app/build.gradle.kts 의 versionCode(기본값) +1·versionName 올림 → `v*` 태그. versionCode 명령줄 주입은 ABI 규칙에 덮여 안 먹음
+- 릴리스 여부 사용자 확인 → versionCode·versionName 올림 → 태그 푸시. versionCode 명령줄 주입은 ABI 규칙에 덮여 안 먹음

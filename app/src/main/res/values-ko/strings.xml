@@ -75,6 +75,7 @@
     <string name="stage_saving">저장 중</string>
     <string name="log_title">로그</string>
     <string name="log_copy">복사</string>
+    <string name="log_clear">지우기</string>
 
     <!-- 실패 사유(F5·F6·F10) -->
     <string name="reason_unavailable">영상을 볼 수 없음: %1$s</string>

@@ -14,6 +14,7 @@ import io.github.gloriouslegacy.ytdownloader.port.ToolPaths
 import io.github.gloriouslegacy.ytdownloader.rules.FailStage
 import io.github.gloriouslegacy.ytdownloader.rules.FailureMapper
 import io.github.gloriouslegacy.ytdownloader.rules.LineInfo
+import io.github.gloriouslegacy.ytdownloader.rules.LogBuffer
 import io.github.gloriouslegacy.ytdownloader.rules.ProgressParser
 import io.github.gloriouslegacy.ytdownloader.rules.RunMarker
 import io.github.gloriouslegacy.ytdownloader.rules.RunMarkers
@@ -66,6 +67,13 @@ class DownloadJob(
                 throw e
             }
         val failed = result as? RunResult.Failed
+        // F14: 실패 시도만 진행 줄 뺀 원문의 마지막 TAIL_MAX 줄을 Warn 으로(한 줄 상한은 F7 LogBuffer 규칙 그대로).
+        if (failed != null) {
+            attempt.notes.takeLast(TAIL_MAX).forEachIndexed { i, line ->
+                val cut = LogBuffer.append(emptyList(), line).single()
+                ports.logger.log(LogLevel.Warn, "ytdlp_tail", corr + mapOf("i" to i + 1, "line" to cut))
+            }
+        }
         logFinished(
             corr,
             started,
@@ -121,7 +129,7 @@ class DownloadJob(
         private var converted = false
 
         /** 진행 줄을 뺀 원문의 마지막 [NOTES_MAX]줄(FailureMapper 입력 — 메모리 상한). */
-        private val notes = ArrayDeque<String>(NOTES_MAX)
+        val notes = ArrayDeque<String>(NOTES_MAX)
 
         /** 1차 실행의 평면 재생목록 항목(앞 N 개). 비었으면 단일 영상. */
         private val entries = mutableListOf<RunMarker.Entry>()
@@ -196,7 +204,7 @@ class DownloadJob(
                     exit
                 }
             ports.logger.log(
-                if (exit == Exit.Code(0)) LogLevel.Debug else LogLevel.Info,
+                LogLevel.Info,
                 "run.exit",
                 corr +
                     mapOf(
@@ -308,5 +316,6 @@ class DownloadJob(
     private companion object {
         val REPORT_INTERVAL: Duration = Duration.ofMillis(250)
         const val NOTES_MAX = 200
+        const val TAIL_MAX = 50
     }
 }

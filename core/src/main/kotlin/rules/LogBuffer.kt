@@ -15,4 +15,7 @@ object LogBuffer {
         val cut = if (line.length > MAX_LINE_CHARS) line.take(MAX_LINE_CHARS) + "…" else line
         return if (lines.size < MAX_LINES) lines + cut else lines.drop(lines.size - MAX_LINES + 1) + cut
     }
+
+    /** 항목 시작(재시도 포함) 머리줄. [name] 은 그 시점 제목, 모르면 URL. 번역할 말 없이 기호만 붙인다. */
+    fun header(name: String): String = "── $name ──"
 }

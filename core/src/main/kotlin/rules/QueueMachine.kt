@@ -22,6 +22,7 @@ object QueueMachine {
                 is QueueInput.Retry -> retry(state, input.id)
                 is QueueInput.Delete -> delete(state, input.id, fx)
                 QueueInput.ClearDone -> clearDone(state, fx)
+                QueueInput.ClearLogs -> state
                 is QueueInput.RunFinished -> finished(state, input, fx)
                 is QueueInput.Progressed -> progressed(state, input)
                 QueueInput.SystemLimit -> systemLimit(state, fx)

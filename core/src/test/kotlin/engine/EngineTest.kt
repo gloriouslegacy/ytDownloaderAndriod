@@ -198,7 +198,8 @@ class EngineTest {
             engine.command(QueueInput.Skip(ItemId(1)))
             advanceUntilIdle()
             assertEquals(listOf("/files/yt-dlp.staged"), fakeTools.installed)
-            assertEquals(NOW.toEpochMilli(), lastCheck(engine))
+            // 항목 머리줄(F7)의 로그 묶음 대기만큼 가상 시간이 흘렀으므로 교체 시점의 시계 값과 비교한다.
+            assertEquals(NOW.toEpochMilli() + testScheduler.currentTime, lastCheck(engine))
         }
 
     @Test
