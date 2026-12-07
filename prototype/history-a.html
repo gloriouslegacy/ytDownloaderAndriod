@@ -1,0 +1,216 @@
+<!doctype html>
+<!--
+  ytDownloader Android 목업 — 기록 A안. 버리는 목업, 제품 코드가 참조하지 않는다.
+  값은 docs/design/ui.md, 모양은 main-a.html, 요소 id 는 history.html 과 같은 뜻. 행·필드 id 는 첫 행에만 붙는다(제품에선 반복 템플릿).
+  새 id: btn-more, menu-more
+  해시: 없음=기본, #empty=기록 없음, #menu=상단 더보기 메뉴, #clear=전체 삭제 확인창, #row=행 메뉴
+  폰 틀 밖 조작 단추는 폭 600 이상에서만 보이고 제품에 없다.
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ytDownloader 목업 기록 A안</title>
+<style>
+:root{--surface:#FAF9F9;--container:#EFEDED;--on:#1C1B1B;--on-var:#474645;--outline:#787675;--line:#C9C6C5;--primary:#9A4600;--on-primary:#FFFFFF;--pc:#FFDBC8;--on-pc:#321300;--error:#BA1A1A;color-scheme:light}
+:root[data-theme=dark]{--surface:#131313;--container:#201F1F;--on:#E5E2E1;--on-var:#C9C6C5;--outline:#929090;--line:#474645;--primary:#FFB68A;--on-primary:#522300;--pc:#753400;--on-pc:#FFDBC8;--error:#FFB4AB;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--surface);color:var(--on);font:400 16px/24px system-ui,"Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+button{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+svg{width:24px;height:24px;fill:currentColor;flex:none;display:block}
+h1,h2,p{margin:0;font-weight:400}
+
+.phone{position:relative;height:100%;background:var(--surface);overflow:hidden}
+.app{height:100%;display:flex;flex-direction:column}
+.status{height:24px;flex:none;padding:4px 16px 0;font:500 12px/20px system-ui,sans-serif;color:var(--on-var)}
+.topbar{height:64px;flex:none;display:flex;align-items:center;padding:0 4px 0 16px}
+.topbar h1{flex:1;font-size:22px;line-height:28px}
+.icon-btn{width:48px;height:48px;border-radius:24px;display:grid;place-items:center;color:var(--on-var);flex:none}
+.text-btn{height:48px;padding:0 12px;border-radius:24px;color:var(--primary);font-weight:500;font-size:14px;white-space:nowrap}
+.content{flex:1;min-height:0;overflow-y:auto;padding:0 16px 16px}
+
+.row{position:relative;display:flex;gap:16px;min-height:72px}
+.row+.row{border-top:1px solid var(--line)}
+.row>svg{margin-top:12px;color:var(--on-var)}
+.row .body{flex:1;min-width:0;padding:12px 0;text-align:left;display:flex;flex-direction:column;justify-content:flex-start}
+.row .title,.row .sub{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.row .title,.row .meta{margin-right:40px}
+.row .meta{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;margin-top:4px;font-size:14px;line-height:20px;color:var(--on-var);font-variant-numeric:tabular-nums}
+.tag{font:500 12px/20px system-ui,"Noto Sans KR",sans-serif;padding:0 8px;border-radius:8px;background:var(--container);color:var(--on-var);white-space:nowrap}
+.row .sub{margin-top:4px;font-size:14px;line-height:20px;color:var(--on-var)}
+.row .url{-webkit-line-clamp:1;word-break:break-all}
+.row .meta svg{width:20px;height:20px}
+.row .open .title,.row .open .sub{-webkit-line-clamp:none}
+.row .open .meta svg{transform:rotate(180deg)}
+.row .missing{margin-top:4px;font-size:14px;line-height:20px;font-weight:500}
+.row.failed>svg,.row.failed .state{color:var(--error)}
+.row.failed .state{font-weight:500}
+.row>.icon-btn{position:absolute;top:0;right:-12px}
+
+.empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:500}
+.empty svg{width:48px;height:48px;margin-bottom:16px;color:var(--on-var)}
+
+.snack{position:absolute;left:16px;right:16px;bottom:96px;z-index:2;padding:12px 16px;border-radius:12px;background:var(--on);color:var(--surface);font-size:14px}
+.nav{display:flex;height:80px;flex:none;background:var(--container)}
+.nav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;line-height:16px;font-weight:500;color:var(--on-var);text-decoration:none}
+.nav a:focus-visible{outline-offset:-4px}
+.nav span{width:64px;height:32px;border-radius:16px;display:grid;place-items:center}
+.nav [aria-current]{color:var(--on)}
+.nav [aria-current] span{background:var(--pc);color:var(--on-pc)}
+
+.menu{position:absolute;top:80px;right:8px;z-index:2;min-width:160px;padding:8px 0;border-radius:12px;background:var(--container);box-shadow:0 2px 8px rgb(0 0 0/.32)}
+.menu button{display:block;width:100%;height:48px;padding:0 16px;text-align:left}
+.menu button:focus-visible{outline-offset:-4px}
+.scrim{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:rgb(0 0 0/.4)}
+.dialog{width:312px;max-width:calc(100% - 48px);padding:24px 24px 16px;border-radius:28px;background:var(--container)}
+.dialog h2{font-size:22px;line-height:28px;margin-bottom:16px}
+.dialog p{color:var(--on-var)}
+.dialog .actions{display:flex;justify-content:flex-end;gap:8px;margin:16px -12px 0 0}
+#btn-clear-confirm{color:var(--error)}
+
+.mock{display:none}
+@media (min-width:600px){
+  body{height:auto;min-height:100%;display:flex;justify-content:center;align-items:flex-start;gap:24px;padding:24px;background:var(--line)}
+  .phone{width:412px;height:860px;flex:none;border-radius:28px}
+  .mock{display:flex;flex-direction:column;width:160px;gap:8px;font-size:14px}
+  .mock button{height:40px;border-radius:20px;background:var(--surface)}
+}
+</style>
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></symbol>
+  <symbol id="i-failed" viewBox="0 0 24 24"><path d="M11 15h2v2h-2zm0-8h2v6h-2zm.99-5C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/></symbol>
+  <symbol id="i-done" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm4.59-12.42L10 14.17l-2.59-2.58L6 13l4 4 8-8z"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zm-8 2V5h2v6h1.17L12 13.17 9.83 11H11zm-6 7h14v2H5z"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></symbol>
+</svg>
+
+<div class="phone" id="phone">
+  <div class="app" id="app">
+    <div class="status" aria-hidden="true">9:41</div>
+    <header class="topbar">
+      <h1>기록</h1>
+      <button class="icon-btn" id="btn-more" aria-label="더보기" aria-haspopup="menu"><svg><use href="#i-more"/></svg></button>
+    </header>
+    <div class="menu" id="menu-more" role="menu" hidden><button id="btn-history-clear-all" role="menuitem">전체 삭제</button></div>
+
+    <main class="content">
+      <div id="history-list"></div>
+      <div class="empty" id="history-empty" hidden><svg><use href="#i-history"/></svg>기록이 없어요</div>
+    </main>
+    <div class="menu" id="history-menu" role="menu" hidden>
+      <button id="menu-share" role="menuitem">공유</button>
+      <button id="menu-requeue" role="menuitem">다시 큐에</button>
+      <button id="menu-delete" role="menuitem">삭제</button>
+    </div>
+
+    <div class="snack" id="toast-no-app" role="status" hidden>이 파일을 열 앱이 없어요</div>
+    <div class="snack" id="toast-open-folder" role="status" hidden>파일 앱에서 Music/ytDownloader/Lofi Girl/Lo-fi Mix 플레이리스트/ 를 열어 주세요</div>
+    <div class="snack" id="toast-history-save-failed" role="status" hidden>기록을 저장하지 못했어요</div>
+    <nav class="nav">
+      <a id="nav-queue" href="main-a.html"><span><svg><use href="#i-download"/></svg></span>큐</a>
+      <a id="nav-history" href="history-a.html" aria-current="page"><span><svg><use href="#i-history"/></svg></span>기록</a>
+    </nav>
+  </div>
+
+  <div class="scrim" id="dialog-clear-all" hidden>
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="clear-title" aria-describedby="clear-body">
+      <h2 id="clear-title">기록을 모두 지울까요?</h2>
+      <p id="clear-body">받은 파일은 지우지 않아요.</p>
+      <div class="actions"><button class="text-btn" id="btn-clear-cancel">취소</button><button class="text-btn" id="btn-clear-confirm">삭제</button></div>
+    </div>
+  </div>
+</div>
+
+<aside class="mock" aria-label="목업 조작">
+  <button data-hash="">기본</button>
+  <button data-hash="empty">기록 없음</button>
+  <button data-hash="menu">더보기 메뉴</button>
+  <button data-hash="row">행 메뉴</button>
+  <button data-hash="clear">전체 삭제 확인</button>
+  <button data-toast="toast-no-app">열 앱 없음</button>
+  <button data-toast="toast-open-folder">폴더 못 엶</button>
+  <button data-toast="toast-history-save-failed">저장 실패</button>
+  <button id="mock-theme">밝게/어둡게</button>
+</aside>
+
+<script>
+const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
+const root=document.documentElement,dark=matchMedia('(prefers-color-scheme: dark)');
+const followSystem=()=>root.dataset.theme=dark.matches?'dark':'light';
+followSystem();dark.onchange=followSystem;
+
+const DEMO=[
+  {kind:'success',title:'비 오는 날 듣는 피아노 1시간',url:'https://youtu.be/rainpiano',fmt:'FLAC',time:'2026-12-07 22:24',loc:'Music/ytDownloader/비 오는 날 듣는 피아노 1시간 [FLAC].flac'},
+  {kind:'failed',title:'https://example.com/watch-sample-video',url:'https://example.com/watch-sample-video',fmt:'최고화질',time:'2026-12-07 22:19',reason:'[generic] watch-sample-video: Unable to download webpage: HTTP Error 404: Not Found (caused by <HTTPError 404: Not Found>)'},
+  {kind:'playlist',title:'Lo-fi Mix 플레이리스트',url:'https://www.youtube.com/playlist?list=PLlofi8kQ2mT7campfire',fmt:'mp3',time:'2026-12-01 13:05',loc:'Music/ytDownloader/Lofi Girl/Lo-fi Mix 플레이리스트/'},
+  {kind:'failed',title:'2019 여름 캠핑 브이로그',url:'https://youtu.be/gone123',fmt:'1080p',time:'2026-11-30 22:41',reason:'영상을 볼 수 없음: Video unavailable'},
+  {kind:'missing',title:'Rainy Night Jazz',url:'https://youtu.be/rain42',fmt:'mp3',time:'2026-11-29 08:12',loc:'Music/ytDownloader/Rainy Night Jazz [mp3].mp3'},
+  {kind:'success',title:'서울 야경 드라이브 4K | 한강 다리 열두 곳을 따라 달리는 밤',url:'https://www.youtube.com/watch?v=hangang4k&list=PLnightdrive&index=3',fmt:'1080p',time:'2026-11-28 23:50',loc:'Movies/ytDownloader/서울 야경 드라이브 4K ｜ 한강 다리 열두 곳을 따라 달리는 밤 [1080p].mp4'}];
+let items=[],menuItem,toastTimer;
+const esc=s=>s.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const icon=n=>`<svg><use href="#i-${n}"/></svg>`;
+
+function rowHtml(i,n){
+  const failed=i.kind==='failed',first=items.findIndex(x=>x.kind===i.kind)===n,id=(v,on=!n)=>on?`id="${v}"`:'';
+  return `<article class="row ${i.kind}" ${id('history-row-'+i.kind,first)}>${icon(failed?'failed':'done')}<button class="body" data-i="${n}">
+    <span class="title" ${id('history-title')}>${esc(i.title)}</span>
+    <span class="meta"><span class="state" ${id('history-result')}>${failed?'실패':'성공'}</span><span class="tag" ${id('history-format')}>${i.fmt}</span>${i.kind==='playlist'?'<span>재생목록</span>':''}<span ${id('history-time')}>${i.time}</span></span>
+    ${failed?`<span class="sub why" ${id('history-failed-reason',first)}>${esc(i.reason)}</span>`:''}
+    ${i.kind==='missing'?'<span class="missing" id="history-missing-label">파일을 찾을 수 없음</span>':''}
+    ${i.loc?`<span class="sub" ${id('history-location')}>${esc(i.loc)}</span>`:''}
+    ${i.url===i.title?'':`<span class="sub url" ${id('history-url')}>${esc(i.url)}</span>`}
+    </button><button class="icon-btn" ${id('btn-history-menu')} data-menu="${n}" aria-label="메뉴" aria-haspopup="menu">${icon('more')}</button></article>`;
+}
+function render(){
+  $('history-list').innerHTML=items.map(rowHtml).join('');
+  $('history-empty').hidden=!!items.length;$('btn-more').hidden=!items.length;
+  // 두 줄을 넘는 사유에만 펼침 표시
+  all('.why').forEach(w=>{if(w.scrollHeight>w.clientHeight){w.previousElementSibling.insertAdjacentHTML('beforeend',icon('expand'));w.parentElement.setAttribute('aria-expanded',false)}});
+}
+function closeMenus(){$('menu-more').hidden=$('history-menu').hidden=true}
+function openRowMenu(b){
+  const m=$('history-menu'),p=$('phone').getBoundingClientRect();
+  menuItem=items[b.dataset.menu];
+  $('menu-share').hidden=menuItem.kind==='failed';m.hidden=false;
+  // 하단 메뉴(80)를 덮지 않는 자리까지만 내린다
+  m.style.top=Math.min(b.getBoundingClientRect().bottom-p.top-8,p.height-88-m.offsetHeight)+'px';
+}
+function showDialog(show){$('dialog-clear-all').hidden=!show;$('app').inert=show}
+function cancelDialog(){if($('dialog-clear-all').hidden)return;showDialog(false);$('btn-more').focus({focusVisible:false})}
+function toast(id){all('.snack').forEach(t=>t.hidden=t.id!==id);clearTimeout(toastTimer);toastTimer=setTimeout(()=>$(id).hidden=true,4000)}
+
+$('history-list').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.menu){e.stopPropagation();closeMenus();openRowMenu(b);return}
+  if(b.hasAttribute('aria-expanded'))b.setAttribute('aria-expanded',b.classList.toggle('open'));
+  if(items[b.dataset.i].kind==='playlist')toast('toast-open-folder');
+};
+$('btn-more').onclick=e=>{e.stopPropagation();const show=$('menu-more').hidden;closeMenus();$('menu-more').hidden=!show};
+$('menu-delete').onclick=()=>{items=items.filter(i=>i!==menuItem);render()};
+$('btn-history-clear-all').onclick=()=>{showDialog(true);$('btn-clear-cancel').focus()};
+$('btn-clear-cancel').onclick=cancelDialog;
+$('dialog-clear-all').onclick=e=>{if(e.target===e.currentTarget)cancelDialog()};
+$('btn-clear-confirm').onclick=()=>{items=[];showDialog(false);render()};
+document.addEventListener('click',closeMenus);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMenus();cancelDialog()}});
+
+function applyHash(){
+  const h=location.hash.slice(1);
+  closeMenus();showDialog(h==='clear');
+  items=h==='empty'?[]:[...DEMO];render();
+  $('menu-more').hidden=h!=='menu';
+  if(h==='row')openRowMenu($('btn-history-menu'));
+}
+addEventListener('hashchange',applyHash);applyHash();
+all('[data-hash]').forEach(b=>b.onclick=e=>{e.stopPropagation();location.hash=b.dataset.hash;applyHash()});
+all('[data-toast]').forEach(b=>b.onclick=()=>toast(b.dataset.toast));
+$('mock-theme').onclick=()=>root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- F16: 첫 화면이 그려지기 전의 창. 제목줄 없음, 배경은 Theme.kt 의 surface 와 같은 값 -->
+    <style name="Theme.YtDownloader" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FAF9F9</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

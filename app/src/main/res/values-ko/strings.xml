@@ -7,6 +7,10 @@
     <string name="common_delete">삭제</string>
     <string name="common_retry">재시도</string>
     <string name="common_allow">허용하기</string>
+    <string name="common_more">더보기</string>
+    <string name="common_close">닫기</string>
+    <string name="common_expand">펼치기</string>
+    <string name="common_collapse">접기</string>
     <string name="common_open_release">릴리스 페이지 열기</string>
     <string name="app_download_apk">APK 내려받기</string>
     <string name="common_notif_off">알림이 꺼져 있어요. 진행 상황을 상태바에서 보려면 허용해 주세요</string>
@@ -30,6 +34,7 @@
     <string name="main_paste">붙여넣기</string>
     <string name="main_options">옵션</string>
     <string name="main_add_queue">큐에 추가</string>
+    <string name="main_add_link">링크 추가</string>
 
     <!-- 포맷(F3·F4·F9) -->
     <string name="format_label">포맷</string>
@@ -42,7 +47,6 @@
     <string name="format_mp3">mp3</string>
     <string name="format_audio">오디오 원본</string>
     <string name="format_flac">FLAC</string>
-    <string name="format_video_option">%1$s (mp4)</string>
 
     <!-- 옵션(F3·F9) -->
     <string name="opt_subs">자막</string>
@@ -51,6 +55,12 @@
     <string name="opt_structured">구조화 폴더</string>
     <string name="opt_max_n">재생목록·채널 최대 N개</string>
     <string name="opt_single">단일 영상만</string>
+    <string name="opt_structured_desc">업로더와 재생목록별 폴더에 저장해요</string>
+    <string name="opt_max_n_desc">앞에서부터 이 개수만 받아요</string>
+    <string name="opt_single_desc">영상 링크에 붙은 재생목록은 받지 않아요</string>
+    <string name="opt_sum_subs_off">자막 끔</string>
+    <string name="opt_sum_subs_on">자막 %1$s</string>
+    <string name="opt_sum_max_n">재생목록 %1$d개까지</string>
     <string name="error_max_n_range">1~999 사이로 입력해 주세요</string>
     <string name="error_subs_lang">영문자·하이픈 2~10자로 입력해 주세요</string>
 
@@ -60,16 +70,19 @@
     <string name="warn_over_limit">한 번에 10,000줄까지 추가돼요. 나머지 %1$d줄은 입력창에 남겼어요</string>
 
     <!-- 큐(F5·F7) -->
-    <string name="queue_summary">%1$d개 대기 · %2$d개 진행 · %3$d개 실패</string>
+    <string name="queue_empty_title">큐가 비어 있어요</string>
+    <string name="queue_empty_body">링크를 추가하거나 다른 앱에서 공유해 주세요</string>
+    <string name="queue_summary">%1$d개 대기, %2$d개 진행, %3$d개 실패</string>
     <string name="queue_stop_all">전체 중지</string>
     <string name="queue_resume">재개</string>
-    <string name="queue_clear_done">완료 항목 지우기</string>
+    <string name="queue_clear_done">끝난 항목 지우기</string>
     <string name="queue_skip">건너뛰기</string>
     <string name="queue_state_waiting">대기</string>
     <string name="queue_state_done">완료</string>
     <string name="queue_state_done_exists">완료 · 이미 있음</string>
     <string name="queue_state_skipped">건너뜀</string>
-    <string name="queue_state_failed">실패 · %1$s</string>
+    <string name="queue_failed">실패</string>
+    <string name="queue_playlist">재생목록</string>
     <string name="queue_eta">남은 %1$s</string>
     <string name="stage_downloading">다운로드 중</string>
     <string name="stage_converting">변환 중</string>

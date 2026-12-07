@@ -1,0 +1,177 @@
+<!doctype html>
+<!--
+  ytDownloader Android 목업 — 공유 시트 A안. 버리는 목업, 제품 코드가 참조하지 않는다.
+  값은 docs/design/ui.md, 모양은 main-a.html 의 추가 시트, 요소 id 는 share-sheet.html 과 같은 뜻.
+  새 id: share-format-kind-video, share-format-kind-audio
+  해시: 없음=URL 1개, #many=URL 5개, #tools=도구 준비 중, #failed=도구 준비 실패
+  시트 뒤 회색 화면은 공유한 다른 앱 자리. 폰 틀 밖 조작 단추는 폭 600 이상에서만 보이고 제품에 없다.
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ytDownloader 목업 공유 시트 A안</title>
+<style>
+:root{--surface:#FAF9F9;--container:#EFEDED;--on:#1C1B1B;--on-var:#474645;--outline:#787675;--line:#C9C6C5;--primary:#9A4600;--on-primary:#FFFFFF;--pc:#FFDBC8;--on-pc:#321300;--error:#BA1A1A;color-scheme:light}
+:root[data-theme=dark]{--surface:#131313;--container:#201F1F;--on:#E5E2E1;--on-var:#C9C6C5;--outline:#929090;--line:#474645;--primary:#FFB68A;--on-primary:#522300;--pc:#753400;--on-pc:#FFDBC8;--error:#FFB4AB;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--surface);color:var(--on);font:400 16px/24px system-ui,"Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+button{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
+button:disabled{cursor:default;opacity:.38}
+:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+svg{width:24px;height:24px;fill:currentColor;flex:none;display:block}
+h2,p,ul{margin:0;padding:0;font-weight:400;list-style:none}
+
+.phone{position:relative;height:100%;background:var(--surface);overflow:hidden}
+.status{height:24px;padding:4px 16px 0;font:500 12px/20px system-ui,sans-serif;color:var(--on-var)}
+.other i{display:block;height:16px;border-radius:8px;background:var(--line);margin:16px 16px 0}
+.other .media{height:232px;border-radius:0;margin:0}
+.other .short{width:48%}
+
+.scrim{position:absolute;inset:0;background:rgb(0 0 0/.4)}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:calc(100% - 56px);display:flex;flex-direction:column;background:var(--container);border-radius:28px 28px 0 0}
+.sheet::before{content:"";width:32px;height:4px;border-radius:2px;background:var(--outline);margin:16px auto 4px;flex:none}
+.sheet-head{flex:none;padding:8px 16px 0}
+.sheet-head h2{font-size:22px;line-height:28px}
+.sheet-head p{font-size:14px;line-height:20px;color:var(--on-var)}
+.sheet-body{overflow-y:auto;min-height:0;padding:16px 16px 0}
+.sheet-foot{flex:none;padding:16px 16px 24px}
+.actions{display:flex;gap:8px}
+.primary{flex:1;height:56px;border-radius:28px;background:var(--primary);color:var(--on-primary);font-weight:500}
+.primary:disabled{background:var(--line);color:var(--on);opacity:.6}
+.cancel{height:56px;padding:0 24px;border-radius:28px;color:var(--primary);font-weight:500}
+.text-btn{height:48px;padding:0 12px;border-radius:24px;color:var(--primary);font-weight:500;font-size:14px;white-space:nowrap}
+
+.urls li{padding:4px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.more{padding:4px 0;font-size:14px;color:var(--on-var)}
+.msg{display:grid;grid-template-columns:24px 1fr;gap:0 16px;align-items:center;padding-bottom:16px;font-size:14px;line-height:20px}
+.msg svg{color:var(--on-var);align-self:start}
+.msg.err{padding-bottom:8px}
+.msg.err svg{color:var(--error)}
+.msg .text-btn{grid-column:2;justify-self:end;margin-right:-12px}
+
+.label{display:block;font-weight:500;margin-bottom:8px}
+.block{margin-top:24px}
+.seg{display:flex;border:1px solid var(--outline);border-radius:24px;overflow:hidden}
+.seg button{flex:1;height:48px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:500}
+.seg button+button{border-left:1px solid var(--outline)}
+.seg button:focus-visible{outline-offset:-4px;border-radius:24px}
+.seg svg,.chip svg{width:16px;height:16px;display:none}
+[aria-pressed=true] svg{display:block}
+.seg [aria-pressed=true]{background:var(--pc);color:var(--on-pc)}
+.chips{display:flex;flex-wrap:wrap;gap:0 8px;margin-top:8px}
+.chip{height:48px;display:flex;align-items:center;border-radius:8px}
+.chip span{display:flex;align-items:center;gap:4px;height:32px;padding:0 12px;border:1px solid var(--outline);border-radius:8px;font-size:14px;font-weight:500}
+.chip[aria-pressed=true] span{background:var(--pc);color:var(--on-pc);border-color:var(--pc);padding:0 8px}
+
+.snack{position:absolute;left:16px;right:16px;bottom:24px;padding:12px 16px;border-radius:12px;background:var(--on);color:var(--surface);font-size:14px}
+
+.mock{display:none}
+@media (min-width:600px){
+  body{height:auto;min-height:100%;display:flex;justify-content:center;align-items:flex-start;gap:24px;padding:24px;background:var(--line)}
+  .phone{width:412px;height:860px;flex:none;border-radius:28px}
+  .mock{display:flex;flex-direction:column;width:160px;gap:8px;font-size:14px}
+  .mock button{height:40px;border-radius:20px;background:var(--surface)}
+}
+</style>
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-waiting" viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></symbol>
+  <symbol id="i-failed" viewBox="0 0 24 24"><path d="M11 15h2v2h-2zm0-8h2v6h-2zm.99-5C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></symbol>
+</svg>
+
+<div class="phone">
+  <div class="other" aria-hidden="true">
+    <div class="status">9:41</div>
+    <i class="media"></i><i></i><i class="short"></i>
+  </div>
+
+  <div id="sheet-layer">
+    <div class="scrim" id="share-scrim"></div>
+    <section class="sheet" id="share-sheet" role="dialog" aria-modal="true" aria-labelledby="share-url-count">
+      <div class="sheet-head"><h2 id="share-url-count"></h2><p>ytDownloader</p></div>
+      <div class="sheet-body">
+        <ul class="urls" id="share-url-list"></ul>
+        <p class="more" id="share-url-more"></p>
+        <div class="block" id="share-format-chips">
+          <span class="label">포맷</span>
+          <div class="seg">
+            <button id="share-format-kind-video" data-kind="video" aria-pressed="true"><svg><use href="#i-check"/></svg>영상 (mp4)</button>
+            <button id="share-format-kind-audio" data-kind="audio" aria-pressed="false"><svg><use href="#i-check"/></svg>음원</button>
+          </div>
+          <div class="chips" data-chips="video">
+            <button class="chip" id="share-format-best" aria-pressed="true"><span><svg><use href="#i-check"/></svg>최고화질</span></button>
+            <button class="chip" id="share-format-1080" aria-pressed="false"><span><svg><use href="#i-check"/></svg>1080p</span></button>
+            <button class="chip" id="share-format-720" aria-pressed="false"><span><svg><use href="#i-check"/></svg>720p</span></button>
+            <button class="chip" id="share-format-480" aria-pressed="false"><span><svg><use href="#i-check"/></svg>480p</span></button>
+          </div>
+          <div class="chips" data-chips="audio" hidden>
+            <button class="chip" id="share-format-mp3" aria-pressed="true"><span><svg><use href="#i-check"/></svg>mp3</span></button>
+            <button class="chip" id="share-format-audio" aria-pressed="false"><span><svg><use href="#i-check"/></svg>오디오 원본</span></button>
+            <button class="chip" id="share-format-flac" aria-pressed="false"><span><svg><use href="#i-check"/></svg>FLAC</span></button>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <div class="msg" id="share-tools-msg" role="status" hidden><svg><use href="#i-waiting"/></svg><p></p><button class="text-btn" id="btn-share-open-app">앱 열기</button></div>
+        <div class="actions"><button class="cancel" id="btn-share-cancel">취소</button><button class="primary" id="btn-share-start">시작</button></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="snack" id="toast-share-added" role="status" hidden></div>
+  <div class="snack" id="toast-share-no-url" role="status" hidden>공유한 내용에 URL 이 없어요</div>
+  <div class="snack" id="toast-share-dup" role="status" hidden>이미 큐에 있는 URL 1개는 건너뛰었어요</div>
+</div>
+
+<aside class="mock" aria-label="목업 조작">
+  <button data-hash="">URL 1개</button>
+  <button data-hash="many">URL 5개</button>
+  <button data-hash="tools">도구 준비 중</button>
+  <button data-hash="failed">도구 준비 실패</button>
+  <button data-toast="toast-share-no-url">URL 없음</button>
+  <button data-toast="toast-share-dup">중복</button>
+  <button id="mock-theme">밝게/어둡게</button>
+</aside>
+
+<script>
+const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
+const root=document.documentElement,dark=matchMedia('(prefers-color-scheme: dark)');
+const followSystem=()=>root.dataset.theme=dark.matches?'dark':'light';
+followSystem();dark.onchange=followSystem;
+
+const URLS=['https://youtu.be/abc?si=xyz','https://www.youtube.com/watch?v=def456&list=PLw8kQ2mT7campfire&index=12','https://youtu.be/ghi789','https://youtu.be/jkl012','https://youtu.be/mno345'];
+// 시트를 닫고 토스트 하나만 남긴다(id 없으면 토스트도 없음)
+function close(toastId){$('sheet-layer').hidden=true;all('.snack').forEach(t=>t.hidden=t.id!==toastId)}
+function applyHash(){
+  const h=location.hash.slice(1),urls=URLS.slice(0,h==='many'?5:1),failed=h==='failed',ready=!failed&&h!=='tools';
+  close();$('sheet-layer').hidden=false;
+  $('share-url-count').textContent=`URL ${urls.length}개를 찾았어요`;
+  $('share-url-list').replaceChildren(...urls.slice(0,3).map(u=>Object.assign(document.createElement('li'),{textContent:u})));
+  $('share-url-more').textContent=`외 ${urls.length-3}개`;$('share-url-more').hidden=urls.length<=3;
+  $('toast-share-added').textContent=`${urls.length}개를 큐에 넣었어요`;
+  const msg=$('share-tools-msg');
+  msg.hidden=ready;msg.classList.toggle('err',failed);
+  msg.querySelector('use').setAttribute('href',failed?'#i-failed':'#i-waiting');
+  msg.querySelector('p').textContent=failed?'도구를 준비하지 못했어요. 앱을 열어 [재시도]를 눌러 주세요':'도구를 준비하는 중이에요';
+  $('btn-share-open-app').hidden=!failed;$('btn-share-start').disabled=!ready;
+}
+$('share-format-chips').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  [...b.parentElement.children].forEach(x=>x.setAttribute('aria-pressed',x===b));
+  if(b.dataset.kind)all('[data-chips]').forEach(c=>c.hidden=c.dataset.chips!==b.dataset.kind);
+};
+$('btn-share-start').onclick=()=>close('toast-share-added');
+$('btn-share-cancel').onclick=$('share-scrim').onclick=$('btn-share-open-app').onclick=()=>close();
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+addEventListener('hashchange',applyHash);applyHash();
+all('[data-hash]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.hash;applyHash()});
+all('[data-toast]').forEach(b=>b.onclick=()=>close(b.dataset.toast));
+$('mock-theme').onclick=()=>root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';
+</script>
+</body>
+</html>

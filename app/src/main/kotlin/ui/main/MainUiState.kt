@@ -53,8 +53,23 @@ sealed interface MainBanner {
     data object NotifOff : MainBanner
 }
 
+/** 목록 묶음(F17). 선언 순서가 화면 순서이고 Done 앞에만 "완료" 제목이 있다. */
+enum class RowGroup { Running, Waiting, Ended, Done }
+
 /** prototype `queue-row-*` 6종. */
-enum class RowKind { Running, Waiting, Done, DoneExists, Skipped, Failed }
+enum class RowKind(
+    val group: RowGroup,
+) {
+    Running(RowGroup.Running),
+    Waiting(RowGroup.Waiting),
+    Done(RowGroup.Done),
+    DoneExists(RowGroup.Done),
+    Skipped(RowGroup.Ended),
+    Failed(RowGroup.Ended),
+}
+
+/** 요약 줄 오른쪽 버튼(F17). */
+enum class QueueButton { StopAll, Resume }
 
 /**
  * F7 진행 표시. 문구 없이 숫자 문자열만: percent `42%`, speed `3.1MB/s`, eta `0:37`(앞의 "남은"은 R.string.queue_eta), count `2/5`.
@@ -79,31 +94,35 @@ data class QueueRowUi(
     val reason: FailureReason? = null,
 )
 
-/** "N개 대기 · N개 진행 · N개 실패"(R.string.queue_summary) 의 세 수. */
+/** "N개 대기, N개 진행, N개 실패"(R.string.queue_summary) 의 세 수. */
 data class QueueSummary(
     val waiting: Int,
     val running: Int,
     val failed: Int,
 )
 
-/** 메인 화면 상태(app-plan D6). 문구가 아니라 코드·숫자이고 Composable 이 Texts 로 바꾼다. */
+/**
+ * 메인 화면 상태(app-plan D6). 문구가 아니라 코드·숫자이고 Composable 이 Texts 로 바꾼다.
+ * tools 는 큐 게이트가 잡혀 있으면 Updating, saved 는 저장된 설정(subsLang·maxN 은 입력 중인 글자일 수 있음).
+ * rows 는 [RowGroup] 순(묶음 안은 큐 순서), canClearDone 은 끝난 항목(완료·이미 있음·실패·건너뜀)이 있는지(F17).
+ */
 data class MainUiState(
     val input: String,
     val canAdd: Boolean,
     val warnings: Map<IntakeWarning, Int>,
-    val format: Format,
+    val tools: ToolsState,
+    val saved: Settings,
     val subsOn: Boolean,
     val subsEnabled: Boolean,
     val subsLang: String,
-    val thumbnail: Boolean,
-    val structured: Boolean,
     val maxN: String,
-    val singleOnly: Boolean,
     val optionErrors: Set<SettingsError>,
     val banners: List<MainBanner>,
     val summary: QueueSummary,
-    val stopped: Boolean,
+    val showSummary: Boolean,
+    val queueButton: QueueButton?,
     val rows: List<QueueRowUi>,
+    val canClearDone: Boolean,
     val logs: List<String>,
 ) {
     companion object {
@@ -116,18 +135,18 @@ data class MainUiState(
             inputs: MainInputs,
         ): MainUiState {
             val audio = settings.format.isAudio
+            val rows = queue.items.map(::row).sortedBy { it.kind.group }
+            val gated = if (tools == ToolsState.Ready && queue.toolGate) ToolsState.Updating else tools
             return MainUiState(
                 input = inputs.urls,
-                canAdd = inputs.urls.isNotBlank() && tools == ToolsState.Ready && !queue.toolGate,
+                canAdd = inputs.urls.isNotBlank() && gated == ToolsState.Ready,
                 warnings = inputs.warnings,
-                format = settings.format,
+                tools = gated,
+                saved = settings,
                 subsOn = settings.subsOn && !audio,
                 subsEnabled = !audio,
                 subsLang = inputs.subsLangDraft ?: settings.subsLang,
-                thumbnail = settings.thumbnail,
-                structured = settings.structured,
                 maxN = inputs.maxNDraft ?: settings.maxN.toString(),
-                singleOnly = settings.singleOnly,
                 optionErrors = inputs.optionErrors,
                 banners = banners(tools, inputs),
                 summary =
@@ -136,8 +155,15 @@ data class MainUiState(
                         running = queue.items.count { it.state is ItemState.Running },
                         failed = queue.items.count { it.state is ItemState.Failed },
                     ),
-                stopped = queue.stopped,
-                rows = queue.items.map(::row),
+                showSummary = rows.isNotEmpty() || queue.stopped,
+                queueButton =
+                    when {
+                        queue.stopped -> QueueButton.Resume
+                        rows.any { it.kind.group < RowGroup.Ended } -> QueueButton.StopAll
+                        else -> null
+                    },
+                rows = rows,
+                canClearDone = rows.any { it.kind.group >= RowGroup.Ended },
                 logs = logs,
             )
         }

@@ -7,6 +7,10 @@
     <string name="common_delete">Delete</string>
     <string name="common_retry">Retry</string>
     <string name="common_allow">Allow</string>
+    <string name="common_more">More options</string>
+    <string name="common_close">Close</string>
+    <string name="common_expand">Expand</string>
+    <string name="common_collapse">Collapse</string>
     <string name="common_open_release">Open Release Page</string>
     <string name="app_download_apk">Download APK</string>
     <string name="common_notif_off">Notifications are off. Allow them to see progress in the status bar.</string>
@@ -30,6 +34,7 @@
     <string name="main_paste">Paste</string>
     <string name="main_options">Options</string>
     <string name="main_add_queue">Add to Queue</string>
+    <string name="main_add_link">Add link</string>
 
     <!-- 포맷(F3·F4·F9) -->
     <string name="format_label">Format</string>
@@ -42,7 +47,6 @@
     <string name="format_mp3">mp3</string>
     <string name="format_audio">Original audio</string>
     <string name="format_flac">FLAC</string>
-    <string name="format_video_option">%1$s (mp4)</string>
 
     <!-- 옵션(F3·F9) -->
     <string name="opt_subs">Subtitles</string>
@@ -51,6 +55,12 @@
     <string name="opt_structured">Organize into folders</string>
     <string name="opt_max_n">Max items per playlist/channel</string>
     <string name="opt_single">Single video only</string>
+    <string name="opt_structured_desc">Saves into uploader and playlist folders</string>
+    <string name="opt_max_n_desc">Downloads only this many from the start</string>
+    <string name="opt_single_desc">Ignores the playlist attached to a video link</string>
+    <string name="opt_sum_subs_off">No subtitles</string>
+    <string name="opt_sum_subs_on">Subtitles %1$s</string>
+    <string name="opt_sum_max_n">Up to %1$d per playlist</string>
     <string name="error_max_n_range">Enter a number from 1 to 999</string>
     <string name="error_subs_lang">Use 2–10 letters or hyphens</string>
 
@@ -60,16 +70,19 @@
     <string name="warn_over_limit">Up to 10,000 lines can be added at once. The remaining %1$d line(s) were left in the box.</string>
 
     <!-- 큐(F5·F7) -->
-    <string name="queue_summary">%1$d waiting · %2$d running · %3$d failed</string>
+    <string name="queue_empty_title">Queue is empty</string>
+    <string name="queue_empty_body">Add a link or share one from another app</string>
+    <string name="queue_summary">%1$d waiting, %2$d running, %3$d failed</string>
     <string name="queue_stop_all">Stop All</string>
     <string name="queue_resume">Resume</string>
-    <string name="queue_clear_done">Clear Finished</string>
+    <string name="queue_clear_done">Clear finished</string>
     <string name="queue_skip">Skip</string>
     <string name="queue_state_waiting">Waiting</string>
     <string name="queue_state_done">Done</string>
     <string name="queue_state_done_exists">Done · Already exists</string>
     <string name="queue_state_skipped">Skipped</string>
-    <string name="queue_state_failed">Failed · %1$s</string>
+    <string name="queue_failed">Failed</string>
+    <string name="queue_playlist">Playlist</string>
     <string name="queue_eta">%1$s left</string>
     <string name="stage_downloading">Downloading</string>
     <string name="stage_converting">Converting</string>

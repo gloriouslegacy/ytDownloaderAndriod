@@ -99,7 +99,7 @@ object Texts {
             is NotificationSpec.Drained -> TextRes(R.string.notif_drained, listOf(spec.done, spec.failed))
         }
 
-    /** 포맷 칩·배지 라벨. 설정 기본 포맷 목록의 영상 포맷은 R.string.format_video_option 으로 "(mp4)" 를 붙인다. */
+    /** 포맷 이름(칩·목록 행·설정 기본 포맷). */
     @StringRes
     fun format(format: Format): Int =
         when (format) {

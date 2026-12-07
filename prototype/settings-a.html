@@ -1,0 +1,228 @@
+<!doctype html>
+<!--
+  ytDownloader Android 목업 — 설정 화면(메인 A안과 같은 모양). 버리는 목업, 제품 코드가 참조하지 않는다.
+  값은 docs/design/ui.md, 모양은 main-a.html, 요소 id 는 settings.html 과 같은 뜻.
+  새 id: set-default-format-value(현재 값), sheet-format, btn-format-close, set-format-best 등 포맷 줄 7개
+  해시: 없음=기본, #bottom=맨 아래, #format=포맷 고르기, #error=입력 오류 둘, #notif=알림 꺼짐 안내, #update=앱 새 버전 있음
+  폰 틀 밖 조작 단추는 폭 600 이상에서만 보이고 제품에 없다.
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ytDownloader 목업 설정</title>
+<style>
+:root{--surface:#FAF9F9;--container:#EFEDED;--on:#1C1B1B;--on-var:#474645;--outline:#787675;--line:#C9C6C5;--primary:#9A4600;--on-primary:#FFFFFF;--pc:#FFDBC8;--on-pc:#321300;--error:#BA1A1A;color-scheme:light}
+:root[data-theme=dark]{--surface:#131313;--container:#201F1F;--on:#E5E2E1;--on-var:#C9C6C5;--outline:#929090;--line:#474645;--primary:#FFB68A;--on-primary:#522300;--pc:#753400;--on-pc:#FFDBC8;--error:#FFB4AB;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--surface);color:var(--on);font:400 16px/24px system-ui,"Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer}
+button:disabled{cursor:default;opacity:.38}
+:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+svg{width:24px;height:24px;fill:currentColor;flex:none;display:block}
+h1,h2,h3,p{margin:0;font-weight:400}
+
+.phone{position:relative;height:100%;background:var(--surface);overflow:hidden}
+.app{height:100%;display:flex;flex-direction:column}
+.status{height:24px;flex:none;padding:4px 16px 0;font:500 12px/20px system-ui,sans-serif;color:var(--on-var)}
+.topbar{height:64px;flex:none;display:flex;align-items:center;gap:4px;padding:0 16px 0 4px}
+.topbar h1{flex:1;font-size:22px;line-height:28px}
+.icon-btn{width:48px;height:48px;border-radius:24px;display:grid;place-items:center;color:var(--on-var);flex:none}
+.text-btn{height:48px;padding:0 12px;border-radius:24px;color:var(--primary);font-weight:500;font-size:14px;white-space:nowrap;flex:none}
+.content{flex:1;min-height:0;overflow-y:auto;padding:0 16px 24px}
+
+.content h2{font-size:16px;font-weight:500;padding:12px 0}
+.content section+section{margin-top:24px}
+.set{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:56px;text-align:left}
+.set.two{min-height:72px}
+.set.child{padding-left:16px}
+.set small{display:block;font-size:14px;line-height:20px;color:var(--on-var)}
+.set small span+span{margin-left:12px}
+.set .value{display:flex;align-items:center;gap:4px;margin-right:-4px;color:var(--on-var);white-space:nowrap}
+.input{width:120px;height:48px;flex:none;border:1px solid var(--outline);border-radius:12px;background:transparent;padding:0 16px}
+.input:focus{outline:2px solid var(--primary);outline-offset:-1px}
+.input[aria-invalid=true]{border:2px solid var(--error);padding:0 15px}
+.error{color:var(--error);font-size:14px;line-height:20px;padding:4px 0 8px;text-align:right}
+.two+.error{margin-top:-8px}
+.note{font-size:14px;line-height:20px;color:var(--on-var);padding-bottom:8px}
+.switch{appearance:none;width:52px;height:48px;margin:0;flex:none;position:relative;cursor:pointer}
+.switch::before{content:"";position:absolute;inset:8px 0;border:2px solid var(--outline);border-radius:16px;background:var(--container)}
+.switch::after{content:"";position:absolute;top:16px;left:8px;width:16px;height:16px;border-radius:8px;background:var(--outline)}
+.switch:checked::before{background:var(--primary);border-color:var(--primary)}
+.switch:checked::after{left:28px;background:var(--on-primary)}
+/* 보이는 높이 40, 누르는 높이 48 */
+.line-btn{height:48px;flex:none;border-radius:24px;font-size:14px;font-weight:500;white-space:nowrap}
+.line-btn span{display:block;padding:0 16px;border:1px solid var(--outline);border-radius:20px;line-height:38px}
+
+.banner{display:grid;grid-template-columns:24px 1fr;gap:0 16px;padding:16px 16px 4px;margin-top:8px;background:var(--container);border-radius:12px;font-size:14px;line-height:20px}
+.banner .text-btn{grid-column:2;justify-self:end;margin-right:-8px}
+.banner svg{color:var(--on-var)}
+.snack{position:absolute;left:16px;right:16px;bottom:24px;z-index:5;padding:12px 16px;border-radius:12px;background:var(--on);color:var(--surface);font-size:14px}
+
+.scrim{position:absolute;inset:0;z-index:3;background:rgb(0 0 0/.4)}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:4;max-height:calc(100% - 56px);display:flex;flex-direction:column;background:var(--container);border-radius:28px 28px 0 0}
+.sheet::before{content:"";width:32px;height:4px;border-radius:2px;background:var(--outline);margin:16px auto 4px;flex:none}
+.sheet-head{display:flex;align-items:center;flex:none;padding:0 4px 0 16px}
+.sheet-head h2{flex:1;font-size:22px;line-height:28px}
+.sheet-body{overflow-y:auto;min-height:0;padding:0 0 24px}
+.sheet-body h3{padding:16px 16px 4px;font-size:14px;line-height:20px;font-weight:500;color:var(--on-var)}
+.pick{display:flex;align-items:center;justify-content:space-between;width:100%;height:48px;padding:0 16px}
+.pick:focus-visible{outline-offset:-4px}
+.pick svg{display:none}
+.pick[aria-pressed=true]{background:var(--pc);color:var(--on-pc);font-weight:500}
+.pick[aria-pressed=true] svg{display:block}
+
+.mock{display:none}
+@media (min-width:600px){
+  body{height:auto;min-height:100%;display:flex;justify-content:center;align-items:flex-start;gap:24px;padding:24px;background:var(--line)}
+  .phone{width:412px;height:860px;flex:none;border-radius:28px}
+  .mock{display:flex;flex-direction:column;width:160px;gap:8px;font-size:14px}
+  .mock button{height:40px;border-radius:20px;background:var(--surface)}
+}
+</style>
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5v6z"/></symbol>
+</svg>
+
+<div class="phone">
+  <div class="app" id="app">
+    <div class="status" aria-hidden="true">9:41</div>
+    <header class="topbar">
+      <a class="icon-btn" id="btn-settings-back" href="main-a.html" aria-label="뒤로"><svg><use href="#i-back"/></svg></a>
+      <h1>설정</h1>
+    </header>
+
+    <main class="content" id="content">
+      <section>
+        <h2>다운로드 기본값</h2>
+        <button class="set" id="set-default-format" aria-haspopup="dialog"><span>기본 포맷</span><span class="value"><span id="set-default-format-value">최고화질</span><svg><use href="#i-expand"/></svg></span></button>
+        <label class="set">자막<input type="checkbox" role="switch" class="switch" id="set-subs"></label>
+        <label class="set child">자막 언어<input class="input" id="set-subs-lang" autocapitalize="off" spellcheck="false" aria-describedby="set-subs-lang-error"></label>
+        <p class="error" id="set-subs-lang-error" role="alert" hidden>영문자·하이픈 2~10자로 입력해 주세요</p>
+        <label class="set">썸네일<input type="checkbox" role="switch" class="switch" id="set-thumb"></label>
+        <label class="set two"><span>구조화 폴더<small>업로더와 재생목록별 폴더에 저장해요</small></span><input type="checkbox" role="switch" class="switch" id="set-structured"></label>
+        <label class="set two"><span>재생목록·채널 최대 N개<small>앞에서부터 이 개수만 받아요</small></span><input class="input" id="set-max-n" inputmode="numeric" aria-describedby="set-max-n-error"></label>
+        <p class="error" id="set-max-n-error" role="alert" hidden>1~999 사이로 입력해 주세요</p>
+        <label class="set two"><span>단일 영상만<small>영상 링크에 붙은 재생목록은 받지 않아요</small></span><input type="checkbox" role="switch" class="switch" id="set-single"></label>
+      </section>
+
+      <section id="sec-notif">
+        <h2>알림</h2>
+        <label class="set">완료·실패 알림<input type="checkbox" role="switch" class="switch" id="set-notif" checked></label>
+        <div class="banner" id="set-notif-perm-off" hidden><svg><use href="#i-bell"/></svg><p>알림이 꺼져 있어요. 진행 상황을 상태바에서 보려면 허용해 주세요</p><button class="text-btn" id="btn-set-notif-allow">허용하기</button></div>
+      </section>
+
+      <section>
+        <h2>도구</h2>
+        <div class="set two"><div>yt-dlp<small><span id="tool-ytdlp-version">2026.11.20</span> <span id="tool-ytdlp-checked">방금 확인</span></small></div><button class="line-btn" id="btn-tool-update"><span>지금 업데이트</span></button></div>
+        <p class="note" id="tool-update-msg" role="status" hidden></p>
+        <div class="set two"><div>ffmpeg<small id="tool-ffmpeg-version">6.0</small></div></div>
+        <div class="set two"><div>QuickJS<small id="tool-quickjs-version">2025-09-13</small></div></div>
+        <button class="line-btn" id="btn-tool-reprepare"><span>도구 다시 준비</span></button>
+        <p class="note" id="tool-reprepare-msg" hidden>다운로드 중엔 다시 준비할 수 없어요</p>
+      </section>
+
+      <section>
+        <h2>앱 정보</h2>
+        <div class="set two"><div>버전<small id="app-version">1.0.2</small></div><button class="line-btn" id="btn-app-update-check"><span>업데이트 확인</span></button></div>
+        <div class="set" id="app-update-row" hidden><span id="app-update-msg" role="status"></span><button class="line-btn" id="btn-app-open-release" hidden><span>APK 내려받기</span></button></div>
+      </section>
+    </main>
+    <div class="snack" id="toast-settings-save-failed" role="status" hidden>설정을 저장하지 못했어요</div>
+  </div>
+
+  <div class="scrim" id="scrim" hidden></div>
+  <section class="sheet" id="sheet-format" role="dialog" aria-modal="true" aria-labelledby="sheet-format-title" hidden>
+    <div class="sheet-head"><h2 id="sheet-format-title">기본 포맷</h2><button class="icon-btn" id="btn-format-close" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div>
+    <div class="sheet-body">
+      <h3>영상 (mp4)</h3>
+      <button class="pick" id="set-format-best">최고화질<svg><use href="#i-check"/></svg></button>
+      <button class="pick" id="set-format-1080">1080p<svg><use href="#i-check"/></svg></button>
+      <button class="pick" id="set-format-720">720p<svg><use href="#i-check"/></svg></button>
+      <button class="pick" id="set-format-480">480p<svg><use href="#i-check"/></svg></button>
+      <h3>음원</h3>
+      <button class="pick" id="set-format-mp3">mp3<svg><use href="#i-check"/></svg></button>
+      <button class="pick" id="set-format-audio">오디오 원본<svg><use href="#i-check"/></svg></button>
+      <button class="pick" id="set-format-flac">FLAC<svg><use href="#i-check"/></svg></button>
+    </div>
+  </section>
+</div>
+
+<aside class="mock" aria-label="목업 조작">
+  <button data-hash="">기본</button>
+  <button data-hash="bottom">맨 아래</button>
+  <button data-hash="format">포맷 고르기</button>
+  <button data-hash="error">입력 오류</button>
+  <button data-hash="notif">알림 꺼짐</button>
+  <button data-hash="update">새 버전 있음</button>
+  <button data-app="업데이트를 확인하지 못했어요">앱 확인 실패</button>
+  <button id="mock-busy">다운로드 중</button>
+  <button data-tool="업데이트하지 못했어요: 네트워크에 연결할 수 없어요">yt-dlp 실패</button>
+  <button data-tool="yt-dlp 를 업데이트하려면 새 앱 버전이 필요해요">새 앱 버전 필요</button>
+  <button id="mock-save-fail">저장 실패</button>
+  <button id="mock-theme">밝게/어둡게</button>
+</aside>
+
+<script>
+const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
+const root=document.documentElement,dark=matchMedia('(prefers-color-scheme: dark)');
+const followSystem=()=>root.dataset.theme=dark.matches?'dark':'light';
+followSystem();dark.onchange=followSystem;
+
+function check(id,ok){$(id).setAttribute('aria-invalid',!ok);$(id+'-error').hidden=ok}
+function validate(){
+  const n=$('set-max-n').value;
+  check('set-subs-lang',/^[A-Za-z-]{2,10}$/.test($('set-subs-lang').value));
+  check('set-max-n',/^\d+$/.test(n)&&+n>=1&&+n<=999);
+}
+$('content').addEventListener('input',validate);
+
+function openSheet(){$('sheet-format').hidden=$('scrim').hidden=false;$('app').inert=true}
+function closeSheet(){if($('scrim').hidden)return;$('sheet-format').hidden=$('scrim').hidden=true;$('app').inert=false;$('set-default-format').focus({focusVisible:false,preventScroll:true})}
+function pick(b){all('.pick').forEach(x=>x.setAttribute('aria-pressed',x===b));$('set-default-format-value').textContent=b.textContent}
+$('set-default-format').onclick=()=>{openSheet();document.querySelector('.pick[aria-pressed=true]').focus()};
+all('.pick').forEach(b=>b.onclick=()=>{pick(b);closeSheet()});
+$('scrim').onclick=$('btn-format-close').onclick=closeSheet;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+
+function toolMsg(text){$('tool-update-msg').textContent=text;$('tool-update-msg').hidden=!text}
+function appMsg(text){$('app-update-msg').textContent=text;$('app-update-row').hidden=!text;$('btn-app-open-release').hidden=!text.startsWith('새 버전')}
+function setBusy(busy){
+  $('btn-tool-update').disabled=$('btn-tool-reprepare').disabled=busy;
+  $('tool-reprepare-msg').hidden=!busy;toolMsg(busy?'다운로드 중엔 업데이트할 수 없어요':'');
+}
+$('btn-tool-update').onclick=()=>toolMsg('최신 버전이에요');
+$('btn-app-update-check').onclick=()=>appMsg('최신 버전이에요');
+$('btn-set-notif-allow').onclick=()=>$('set-notif-perm-off').hidden=true;
+
+function applyHash(){
+  const h=location.hash.slice(1),c=$('content');
+  closeSheet();pick($('set-format-best'));setBusy(false);
+  $('set-subs-lang').value=h==='error'?'k':'ko';
+  $('set-max-n').value=h==='error'?'0':'5';
+  validate();
+  $('set-notif-perm-off').hidden=h!=='notif';
+  appMsg(h==='update'?'새 버전 v1.2.0 있어요':'');
+  c.scrollTop=h==='bottom'||h==='update'?c.scrollHeight:0;
+  if(h==='notif')$('sec-notif').scrollIntoView({block:'center'});
+  if(h==='format')openSheet();
+}
+addEventListener('hashchange',applyHash);applyHash();
+all('[data-hash]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.hash;applyHash()});
+all('[data-tool]').forEach(b=>b.onclick=()=>{setBusy(false);toolMsg(b.dataset.tool)});
+all('[data-app]').forEach(b=>b.onclick=()=>appMsg(b.dataset.app));
+$('mock-busy').onclick=()=>setBusy(!$('btn-tool-update').disabled);
+$('mock-save-fail').onclick=()=>{$('toast-settings-save-failed').hidden=false;setTimeout(()=>$('toast-settings-save-failed').hidden=true,4000)};
+$('mock-theme').onclick=()=>root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';
+</script>
+</body>
+</html>

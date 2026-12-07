@@ -2,9 +2,11 @@ package io.github.gloriouslegacy.ytdownloader.share
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -29,6 +31,9 @@ class ShareActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 뒤 앱이 상태바 자리까지 비치게(F18). 옛 반투명 테마에는 이 플래그가 없어 시스템이 상태바를 검게 칠한다.
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { vm.effects.collect(::handle) } }
         setContent { YtDownloaderTheme { ShareRoute(vm, onCancel = ::finish, onOpenApp = ::openApp) } }

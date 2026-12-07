@@ -8,16 +8,18 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.gloriouslegacy.ytdownloader.App
 import io.github.gloriouslegacy.ytdownloader.engine.Engine
-import io.github.gloriouslegacy.ytdownloader.engine.QueueEvent
+import io.github.gloriouslegacy.ytdownloader.engine.EnqueueOutcome
 import io.github.gloriouslegacy.ytdownloader.engine.SettingsUpdate
 import io.github.gloriouslegacy.ytdownloader.model.Format
 import io.github.gloriouslegacy.ytdownloader.model.Settings
 import io.github.gloriouslegacy.ytdownloader.model.ToolsState
 import io.github.gloriouslegacy.ytdownloader.port.LogLevel
 import io.github.gloriouslegacy.ytdownloader.port.Logger
+import io.github.gloriouslegacy.ytdownloader.rules.IntakeWarning
 import io.github.gloriouslegacy.ytdownloader.rules.Origin
 import io.github.gloriouslegacy.ytdownloader.rules.QueueInput
 import io.github.gloriouslegacy.ytdownloader.rules.SettingsError
+import io.github.gloriouslegacy.ytdownloader.rules.UrlIntake
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -28,7 +30,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,9 +45,12 @@ sealed interface MainAction {
         val clip: String?,
     ) : MainAction
 
+    /** 추가 시트 열기(F17): 지난 시트의 경고를 지운다. 닫은 뒤 늦게 온 결과까지 지우려고 닫을 때가 아니라 열 때 한다. */
+    data object OpenAddSheet : MainAction
+
     data object AddToQueue : MainAction
 
-    /** 행 [건너뛰기]·[삭제]·[재시도], [전체 중지]·[재개]·[완료 항목 지우기](F5): QueueInput.Skip/Delete/Retry/StopAll/Resume/ClearDone. */
+    /** 행 [건너뛰기]·[삭제]·[재시도], [전체 중지]·[재개]·[끝난 항목 지우기](F5): QueueInput.Skip/Delete/Retry/StopAll/Resume/ClearDone. */
     data class Command(
         val input: QueueInput,
     ) : MainAction
@@ -97,8 +101,11 @@ sealed interface MainAction {
     ) : Option
 }
 
-/** 일회성 메시지(토스트·클립보드). 문구는 Composable 이 정한다. */
+/** 일회성 메시지(토스트·클립보드·시트 닫기). 문구는 Composable 이 정한다. */
 sealed interface MainMessage {
+    /** [큐에 추가]가 경고 없이 끝남(F17) → 추가 시트를 닫는다. */
+    data object Added : MainMessage
+
     data class CopyLog(
         val text: String,
     ) : MainMessage
@@ -117,6 +124,23 @@ fun logClipText(
 }
 
 private const val LOG_CLIP_MAX = 200_000
+
+/**
+ * [큐에 추가] 결과의 F3 경고. 엔진 경고 이벤트는 기록 [다시 큐에]와 구분되지 않아 줄 수로 가른다(F17):
+ * 남은 줄은 한도 초과와 URL 아님, 추가되지도 남지도 않은 줄은 중복.
+ */
+private fun addWarnings(
+    text: String,
+    outcome: EnqueueOutcome,
+): Map<IntakeWarning, Int> {
+    val lines = text.lineSequence().count(String::isNotBlank)
+    val overLimit = (lines - UrlIntake.MAX_LINES).coerceAtLeast(0)
+    return mapOf(
+        IntakeWarning.NotUrl to outcome.remaining.size - overLimit,
+        IntakeWarning.Duplicate to lines - outcome.added - outcome.remaining.size,
+        IntakeWarning.OverLimit to overLimit,
+    ).filterValues { it > 0 }
+}
 
 /** 메인 화면(app-plan D6): 엔진 흐름 + [MainInputs] → [MainUiState.from], 명령은 [onAction] 하나. */
 class MainViewModel(
@@ -143,11 +167,6 @@ class MainViewModel(
 
     init {
         viewModelScope.launch { engine.appUpdate.latest.collect { u -> inputs.update { it.copy(appUpdate = u) } } }
-        viewModelScope.launch {
-            engine.events.filterIsInstance<QueueEvent.IntakeWarnings>().collect { e ->
-                if (e.origin == Origin.App) inputs.update { it.copy(warnings = e.warnings) }
-            }
-        }
         // F1: 준비 중 → 준비됨으로 바뀌면 "준비 완료"를 3초 보인다.
         viewModelScope.launch {
             var prev: ToolsState? = null
@@ -167,6 +186,7 @@ class MainViewModel(
         when (action) {
             is MainAction.InputChanged -> inputs.update { it.copy(urls = action.text) }
             is MainAction.Paste -> paste(action.clip)
+            MainAction.OpenAddSheet -> inputs.update { it.copy(warnings = emptyMap()) }
             MainAction.AddToQueue -> addToQueue()
             is MainAction.Command -> engine.command(action.input)
             MainAction.RetryTools -> viewModelScope.launch { engine.prepareTools() }
@@ -197,6 +217,12 @@ class MainViewModel(
             runCatching { engine.enqueue(text, Origin.App) }
                 .onSuccess { outcome ->
                     inputs.update { if (it.urls == text) it.copy(urls = outcome.remaining.joinToString("\n")) else it }
+                    // 거부(그 사이 도구 교체 시작)는 경고가 아니지만 추가된 것도 없어 시트를 남긴다.
+                    if (!outcome.rejected) {
+                        val warnings = addWarnings(text, outcome)
+                        inputs.update { it.copy(warnings = warnings) }
+                        if (warnings.isEmpty()) messageFlow.tryEmit(MainMessage.Added)
+                    }
                 }.onFailure { e ->
                     if (e is CancellationException) throw e
                     logger.log(LogLevel.Error, "enqueue", mapOf("op" to op, "result" to "failed", "detail" to e.toString()))

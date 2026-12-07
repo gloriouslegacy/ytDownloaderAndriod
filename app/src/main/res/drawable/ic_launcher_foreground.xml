@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- F15: ytDownloaderMac icon.svg 화살표를 0.1dp/단위로 축소, 평행이동 (+2.8, +0.8)dp.
-     외접원 중심 (54,54), 지름 약 59.7dp(안전 영역 66dp 안). -->
+<!-- F15: ytDownloaderMac icon.svg 화살표를 0.08dp/단위로 축소, 위아래·좌우 가운데(54,54).
+     높이 약 43.4dp(안전 영역 지름 66dp 안). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:pathData="M54,27.8V60.8M40,47.8L54,61.8L68,47.8M38,74.8H70"
-        android:strokeWidth="7.2"
+        android:pathData="M54,35.2V61.6M42.8,51.2L54,62.4L65.2,51.2M41.2,72.8H66.8"
+        android:strokeWidth="5.76"
         android:strokeColor="#FFFFFF"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />

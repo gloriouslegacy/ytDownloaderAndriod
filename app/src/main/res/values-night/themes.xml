@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- F16: 어두운 테마로 시작할 때 흰 창이 번쩍이지 않게 -->
+    <style name="Theme.YtDownloader" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#131313</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

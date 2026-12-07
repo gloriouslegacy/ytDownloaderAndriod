@@ -87,7 +87,11 @@ class HistoryViewModel(
             HistoryAction.HideMenu -> Unit
             is HistoryAction.Share ->
                 withEntry(action.id) { e -> e.location?.uri?.let { handle(e.id, withContext(Dispatchers.IO) { share(it) }) } }
-            is HistoryAction.Requeue -> withEntry(action.id) { engine.enqueue(it.url, Origin.App, it.format) }
+            is HistoryAction.Requeue ->
+                withEntry(action.id) { e ->
+                    val warning = requeueWarning(engine.enqueue(e.url, Origin.App, e.format))
+                    if (warning != null) mutableMessages.tryEmit(HistoryMessage.RequeueWarning(warning))
+                }
             is HistoryAction.Delete -> save { engine.deleteHistory(action.id) }
             HistoryAction.AskClear -> confirmClear.value = true
             HistoryAction.CancelClear -> confirmClear.value = false

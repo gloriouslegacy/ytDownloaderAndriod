@@ -1,15 +1,13 @@
 package io.github.gloriouslegacy.ytdownloader.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -20,13 +18,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import io.github.gloriouslegacy.ytdownloader.R
 import io.github.gloriouslegacy.ytdownloader.ui.history.HistoryRoute
 import io.github.gloriouslegacy.ytdownloader.ui.main.MainRoute
@@ -35,14 +30,9 @@ import io.github.gloriouslegacy.ytdownloader.ui.settings.SettingsRoute
 /** 목적지 3개(app-plan D7). Queue·History 는 하단 탭, Settings 는 탭 위에 덮는 화면. */
 private enum class Screen { Queue, History, Settings }
 
-// 목업과 같은 글리프(아이콘 의존성 없음). 뜻은 옆 라벨·contentDescription 이 전한다.
-private const val GLYPH_SETTINGS = "⚙︎"
-private const val GLYPH_QUEUE = "☰"
-private const val GLYPH_HISTORY = "◷"
-private val BarMinHeight = 56.dp
-
 /**
- * 큐·기록 탭과 설정 화면 이동(D7). [historyRequests] 가 바뀔 때마다(0 제외) 기록 탭으로 간다 — 알림 탭 EXTRA_TAB=history.
+ * 큐·기록 탭과 설정 화면 이동(D7). 상단 바는 화면마다 그리고(F16) 여기는 하단 탭만.
+ * [historyRequests] 가 바뀔 때마다(0 제외) 기록 탭으로 간다 — 알림 탭 EXTRA_TAB=history.
  * 설정에서 뒤로 가기·[뒤로]는 직전 탭으로.
  */
 @Composable
@@ -60,47 +50,24 @@ fun AppNav(historyRequests: Int) {
         return
     }
     Scaffold(
-        topBar = { TopBar(screen) { select(Screen.Settings) } },
         bottomBar = {
             NavigationBar {
-                TabItem("nav-queue", GLYPH_QUEUE, R.string.nav_queue, screen == Screen.Queue) { select(Screen.Queue) }
-                TabItem("nav-history", GLYPH_HISTORY, R.string.nav_history, screen == Screen.History) { select(Screen.History) }
+                TabItem("nav-queue", R.drawable.ic_download, R.string.nav_queue, screen == Screen.Queue) { select(Screen.Queue) }
+                TabItem("nav-history", R.drawable.ic_history, R.string.nav_history, screen == Screen.History) { select(Screen.History) }
             }
         },
+        // 위·좌우 여백은 안쪽 화면의 Scaffold 몫. 탭이 쓴 아래 여백은 소비해 두 번 들어가지 않게 한다.
+        contentWindowInsets = WindowInsets(0),
     ) { padding ->
-        if (screen == Screen.Queue) MainRoute(Modifier.padding(padding)) else HistoryRoute(Modifier.padding(padding))
-    }
-}
-
-/** 큐 탭: 앱 이름 + [설정](btn-settings). 기록 탭: 제목만(prototype history.html 의 [전체 삭제]는 HistoryScreen 이 그림). */
-@Composable
-private fun TopBar(
-    screen: Screen,
-    onSettings: () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .heightIn(min = BarMinHeight)
-            .padding(start = 16.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val title = if (screen == Screen.Queue) R.string.app_name else R.string.nav_history
-        Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-        if (screen == Screen.Queue) {
-            val label = stringResource(R.string.nav_settings)
-            IconButton(onSettings, Modifier.testTag("btn-settings").semantics { contentDescription = label }) {
-                Text(GLYPH_SETTINGS, style = MaterialTheme.typography.titleLarge)
-            }
-        }
+        val body = Modifier.padding(padding).consumeWindowInsets(padding)
+        if (screen == Screen.Queue) MainRoute({ select(Screen.Settings) }, body) else HistoryRoute(body)
     }
 }
 
 @Composable
 private fun RowScope.TabItem(
     tag: String,
-    glyph: String,
+    @DrawableRes icon: Int,
     @StringRes label: Int,
     selected: Boolean,
     onClick: () -> Unit,
@@ -108,7 +75,7 @@ private fun RowScope.TabItem(
     NavigationBarItem(
         selected = selected,
         onClick = onClick,
-        icon = { Text(glyph) },
+        icon = { Icon(painterResource(icon), null) },
         label = { Text(stringResource(label)) },
         modifier = Modifier.testTag(tag),
     )

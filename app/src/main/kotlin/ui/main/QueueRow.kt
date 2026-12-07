@@ -2,139 +2,127 @@ package io.github.gloriouslegacy.ytdownloader.ui.main
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.gloriouslegacy.ytdownloader.R
+import io.github.gloriouslegacy.ytdownloader.model.Format
 import io.github.gloriouslegacy.ytdownloader.rules.QueueInput
 import io.github.gloriouslegacy.ytdownloader.ui.Texts
+import io.github.gloriouslegacy.ytdownloader.ui.common.ExpandableReason
 import io.github.gloriouslegacy.ytdownloader.ui.resolve
 
-private val RowRadius = 12.dp
-private val RowPadding = 12.dp
-private val LineGap = 4.dp
-private const val SEP = " · "
-private const val TITLE_LINES = 2
+internal const val TITLE_LINES = 2
+private val IconSize = 24.dp
+private val IconGap = 16.dp
 
-/** 큐 행 1개(F5·F7). 행 id 는 종류별 대표 id, 버튼은 진행 [건너뛰기] · 대기 [삭제] · 실패·건너뜀 [재시도]. */
+/** 종류별 행 모양(대표 testTag, 앞 아이콘, 상태 문구). 받는 중은 [RunningItem] 이 그린다. */
+private fun look(kind: RowKind): Triple<String, Int, Int> =
+    when (kind) {
+        RowKind.Running, RowKind.Waiting -> Triple("queue-row-waiting", R.drawable.ic_waiting, R.string.queue_state_waiting)
+        RowKind.Skipped -> Triple("queue-row-skipped", R.drawable.ic_skipped, R.string.queue_state_skipped)
+        RowKind.Failed -> Triple("queue-row-failed", R.drawable.ic_failed, R.string.queue_failed)
+        RowKind.Done -> Triple("queue-row-done", R.drawable.ic_done, R.string.queue_state_done)
+        RowKind.DoneExists -> Triple("queue-row-done-exists", R.drawable.ic_done, R.string.queue_state_done_exists)
+    }
+
+/** 받는 중이 아닌 큐 행(F17): 카드 없이 위 구분선. 실패 사유는 좁아지지 않게 버튼 아래에서 전체 폭을 쓴다. */
 @Composable
 fun QueueRow(
     row: QueueRowUi,
     onAction: (MainAction) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier.fillMaxWidth().testTag(rowTag(row.kind)),
-        shape = RoundedCornerShape(RowRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
-            Modifier.padding(start = RowPadding, top = LineGap, bottom = RowPadding),
-            verticalArrangement = Arrangement.spacedBy(LineGap),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    row.title,
-                    Modifier.weight(1f).padding(top = RowPadding - LineGap),
-                    fontWeight = FontWeight.Medium,
-                    maxLines = TITLE_LINES,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    stringResource(Texts.format(row.format)),
-                    Modifier.padding(start = LineGap),
-                    style = MaterialTheme.typography.labelSmall,
-                )
-                RowButton(row, onAction)
+    val (tag, icon, state) = look(row.kind)
+    val stateColor = with(MaterialTheme.colorScheme) { if (row.kind == RowKind.Failed) error else onSurfaceVariant }
+    Column(Modifier.fillMaxWidth().testTag(tag)) {
+        HorizontalDivider()
+        Row(Modifier.heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(icon), null, Modifier.size(IconSize), tint = stateColor)
+            Column(
+                Modifier.weight(1f).padding(start = IconGap, top = 8.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(row.title, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MetaText(stringResource(state), color = stateColor)
+                    FormatTag(row.format)
+                }
             }
-            when (row.kind) {
-                RowKind.Running -> row.progress?.let { RunningStatus(it) }
-                RowKind.Waiting -> StatusText(stringResource(R.string.queue_state_waiting))
-                RowKind.Done -> StatusText(stringResource(R.string.queue_state_done), color = MaterialTheme.colorScheme.primary)
-                RowKind.DoneExists ->
-                    StatusText(stringResource(R.string.queue_state_done_exists), color = MaterialTheme.colorScheme.primary)
-                RowKind.Skipped -> StatusText(stringResource(R.string.queue_state_skipped))
-                RowKind.Failed -> FailedStatus(row)
-            }
+            RowButton(row, onAction)
+        }
+        row.reason?.let {
+            ExpandableReason(
+                Texts.reason(it).resolve(),
+                Modifier.padding(start = IconSize + IconGap, bottom = 8.dp),
+                Modifier.testTag("row-failed-reason"),
+            )
         }
     }
 }
 
-private fun rowTag(kind: RowKind): String =
-    when (kind) {
-        RowKind.Running -> "queue-row-running"
-        RowKind.Waiting -> "queue-row-waiting"
-        RowKind.Done -> "queue-row-done"
-        RowKind.DoneExists -> "queue-row-done-exists"
-        RowKind.Skipped -> "queue-row-skipped"
-        RowKind.Failed -> "queue-row-failed"
-    }
-
-/** 행 종류별 버튼(tag, 문구, 명령). 완료 행은 버튼 없음. */
+/** 대기 [삭제](아이콘), 실패·건너뜀 [재시도]. 완료 행은 버튼 없음. */
 @Composable
 private fun RowButton(
     row: QueueRowUi,
     onAction: (MainAction) -> Unit,
 ) {
-    val (tag, label, input) =
-        when (row.kind) {
-            RowKind.Running -> Triple("btn-row-skip", R.string.queue_skip, QueueInput.Skip(row.id))
-            RowKind.Waiting -> Triple("btn-row-delete", R.string.common_delete, QueueInput.Delete(row.id))
-            RowKind.Skipped -> Triple("btn-row-retry-skipped", R.string.common_retry, QueueInput.Retry(row.id))
-            RowKind.Failed -> Triple("btn-row-retry-failed", R.string.common_retry, QueueInput.Retry(row.id))
-            RowKind.Done, RowKind.DoneExists -> return
-        }
-    TextButton(onClick = { onAction(MainAction.Command(input)) }, modifier = Modifier.testTag(tag)) { Text(stringResource(label)) }
+    when (row.kind) {
+        RowKind.Waiting ->
+            IconButton({ onAction(MainAction.Command(QueueInput.Delete(row.id))) }, Modifier.testTag("btn-row-delete")) {
+                Icon(
+                    painterResource(R.drawable.ic_delete),
+                    stringResource(R.string.common_delete),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        RowKind.Skipped -> CommandButton("btn-row-retry-skipped", R.string.common_retry, QueueInput.Retry(row.id), onAction)
+        RowKind.Failed -> CommandButton("btn-row-retry-failed", R.string.common_retry, QueueInput.Retry(row.id), onAction)
+        RowKind.Running, RowKind.Done, RowKind.DoneExists -> Unit
+    }
 }
 
+/** 상태·단계 같은 보조 글자(받는 중 항목과 공용). */
 @Composable
-private fun StatusText(
+internal fun MetaText(
     text: String,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    Text(text, modifier, color = color, style = MaterialTheme.typography.bodySmall)
+    Text(text, modifier, color = color, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
-private fun FailedStatus(row: QueueRowUi) {
-    val reason = row.reason?.let { Texts.reason(it).resolve() }.orEmpty()
-    Text(
-        stringResource(R.string.queue_state_failed, reason),
-        Modifier.testTag("row-failed-reason"),
-        color = MaterialTheme.colorScheme.error,
-        style = MaterialTheme.typography.bodySmall,
-    )
-}
-
-/** 단계 · n/m, 진행 바(fraction null = 불확정), `42% · 3.1MB/s · 남은 0:37`. */
-@Composable
-private fun RunningStatus(p: RowProgress) {
-    Column(Modifier.padding(end = RowPadding), verticalArrangement = Arrangement.spacedBy(LineGap)) {
-        Row {
-            StatusText(stringResource(Texts.stage(p.stage)), Modifier.testTag("row-stage"))
-            p.count?.let { Text(SEP + it, Modifier.testTag("row-playlist-count"), style = MaterialTheme.typography.bodySmall) }
-        }
-        val barModifier = Modifier.fillMaxWidth().testTag("row-progress-bar")
-        val fraction = p.fraction
-        if (fraction == null) LinearProgressIndicator(barModifier) else LinearProgressIndicator({ fraction }, barModifier)
-        val eta = p.eta?.let { stringResource(R.string.queue_eta, it) }
-        val text = listOfNotNull(p.percent, p.speed, eta).joinToString(SEP)
-        if (text.isNotEmpty()) Text(text, Modifier.testTag("row-progress-text"), style = MaterialTheme.typography.bodySmall)
+internal fun FormatTag(format: Format) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Text(
+            stringResource(Texts.format(format)),
+            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelMedium,
+        )
     }
 }

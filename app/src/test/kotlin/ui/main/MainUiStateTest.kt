@@ -1,5 +1,6 @@
 package io.github.gloriouslegacy.ytdownloader.ui.main
 
+import io.github.gloriouslegacy.ytdownloader.R
 import io.github.gloriouslegacy.ytdownloader.engine.AppUpdateResult
 import io.github.gloriouslegacy.ytdownloader.engine.QueueView
 import io.github.gloriouslegacy.ytdownloader.model.FailureReason
@@ -16,6 +17,7 @@ import io.github.gloriouslegacy.ytdownloader.model.Subs
 import io.github.gloriouslegacy.ytdownloader.model.ToolFailure
 import io.github.gloriouslegacy.ytdownloader.model.ToolsState
 import io.github.gloriouslegacy.ytdownloader.rules.ReleaseAsset
+import io.github.gloriouslegacy.ytdownloader.ui.TextRes
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -68,19 +70,69 @@ class MainUiStateTest {
             listOf(
                 RowKind.Running,
                 RowKind.Waiting,
-                RowKind.Done,
-                RowKind.DoneExists,
+                RowKind.Waiting,
                 RowKind.Skipped,
                 RowKind.Failed,
-                RowKind.Waiting,
+                RowKind.Done,
+                RowKind.DoneExists,
             ),
             rows.map { it.kind },
         )
         assertEquals("Lo-fi Mix", rows[0].title)
         assertEquals("https://youtu.be/2", rows[1].title)
-        assertEquals(FailureReason.Unavailable("Video unavailable"), rows[5].reason)
+        assertEquals(FailureReason.Unavailable("Video unavailable"), rows[4].reason)
         assertNull(rows[1].progress)
         assertTrue(rows.all { it.format == Format.MP3 })
+    }
+
+    // T17.1: 받는 중 → 대기 → 실패·건너뜀 → 완료·이미 있음, 묶음 안은 큐 순서
+    @Test
+    fun rowsGroupedKeepingQueueOrder() {
+        val failed = ItemState.Failed(FailureReason.LoginRequired, keepPartial = false)
+        val items =
+            listOf(
+                item(9, ItemState.Done(true, loc)),
+                item(8, failed),
+                item(7, ItemState.Waiting),
+                item(6, ItemState.Done(false, loc)),
+                item(5, ItemState.Skipped),
+                item(4, running),
+                item(3, failed),
+                item(2, ItemState.Waiting),
+            )
+        assertEquals(listOf<Long>(4, 7, 2, 8, 5, 3, 9, 6), state(items).rows.map { it.id.value })
+    }
+
+    // T17.2: 요약 줄은 항목이 있거나 중지 상태, 버튼은 중지면 늘 [재개]·대기나 진행이 있으면 [전체 중지]
+    @Test
+    fun summaryLineAndButtonConditions() {
+        fun check(
+            show: Boolean,
+            button: QueueButton?,
+            stopped: Boolean,
+            vararg states: ItemState,
+        ) {
+            val queue = QueueView(states.mapIndexed { i, st -> item(i + 1L, st) }, stopped, toolGate = false)
+            val s = MainUiState.from(queue, emptyList(), ToolsState.Ready, Settings(), MainInputs())
+            assertEquals(show to button, s.showSummary to s.queueButton, "stopped=$stopped ${states.toList()}")
+        }
+        check(false, null, stopped = false)
+        check(true, QueueButton.Resume, stopped = true)
+        check(true, QueueButton.StopAll, stopped = false, ItemState.Waiting)
+        check(true, QueueButton.StopAll, stopped = false, ItemState.Done(false, loc), running)
+        check(true, null, stopped = false, ItemState.Skipped, ItemState.Done(false, loc))
+        check(true, QueueButton.Resume, stopped = true, ItemState.Waiting)
+        check(true, QueueButton.Resume, stopped = true, ItemState.Skipped)
+    }
+
+    @Test
+    fun clearDoneNeedsEndedItem() {
+        assertFalse(state().canClearDone)
+        assertFalse(state(listOf(item(1, running), item(2, ItemState.Waiting))).canClearDone)
+        val failed = ItemState.Failed(FailureReason.LoginRequired, keepPartial = false)
+        listOf(ItemState.Done(false, loc), ItemState.Done(true, loc), ItemState.Skipped, failed).forEach {
+            assertTrue(state(listOf(item(1, it))).canClearDone, "$it")
+        }
     }
 
     @Test
@@ -156,5 +208,30 @@ class MainUiStateTest {
         assertTrue(video.subsEnabled)
         assertEquals("7", video.maxN)
         assertEquals("abc", state(inputs = MainInputs(maxNDraft = "abc")).maxN)
+    }
+
+    // T17.4: 자막 → 재생목록 개수 → 켜진 썸네일·구조화 폴더·단일 영상만. 입력 중인 값이 아니라 저장된 값
+    @Test
+    fun optionsSummaryFromSavedSettings() {
+        val maxN = TextRes(R.string.opt_sum_max_n, listOf(7))
+        val subsOff = TextRes(R.string.opt_sum_subs_off)
+        val subsOn = Settings(format = Format.P720, subsOn = true, subsLang = "ko", maxN = 7)
+        val drafts = MainInputs(maxNDraft = "0", subsLangDraft = "k")
+        val typing = state(settings = subsOn, inputs = drafts)
+        assertEquals(listOf(TextRes(R.string.opt_sum_subs_on, listOf("ko")), maxN), optionsSummary(typing.saved))
+        assertEquals(listOf(subsOff, maxN), optionsSummary(subsOn.copy(format = Format.MP3)))
+        val all = subsOn.copy(subsOn = false, thumbnail = true, structured = true, singleOnly = true)
+        assertEquals(
+            listOf(subsOff, maxN, TextRes(R.string.opt_thumb), TextRes(R.string.opt_structured), TextRes(R.string.opt_single)),
+            optionsSummary(all),
+        )
+    }
+
+    // F17: 큐 게이트(교체·다시 준비)가 잡혀 있으면 도구가 준비됨이어도 추가 시트엔 준비 중 안내
+    @Test
+    fun toolGateShowsAsUpdating() {
+        assertEquals(ToolsState.Updating, state(toolGate = true).tools)
+        assertEquals(ToolsState.Ready, state().tools)
+        assertEquals(ToolsState.Failed(ToolFailure.NoSpace), state(tools = ToolsState.Failed(ToolFailure.NoSpace), toolGate = true).tools)
     }
 }

@@ -1,9 +1,10 @@
 # 발주 교훈
 - worktree 가 `.claude/worktrees/` 아래라 셸 mkdir·mv·cp·여러 줄 `-m` 커밋이 게이트에 막힘(self_protect 오탐 ~24건) → 발주는 메인 checkout 에서, 병렬은 파일이 겹치지 않을 때만
-- `pgrep -f qemu-system` 이 자기 셸을 잡아 에뮬레이터 사용 중으로 오탐 → `ps -eo comm | grep -x qemu-system-x86_64` 로 확인하라고 발주에 적기
-- 에뮬레이터 AVD 하나를 여러 발주가 동시에 쓰면 서로 `adb emu kill` 함 → 에뮬레이터 발주는 한 번에 하나, 대기 규칙을 Note 에
+- 에뮬레이터 AVD 하나를 여러 발주가 쓰면 서로 끔 → 한 번에 하나, 사용 확인은 `pgrep -x qemu-system-x86`(`-f` 는 자기 셸을 잡고 `x86_64` 는 이름이 15자로 잘려 빈 결과), 대기 규칙을 Note 에
+- 에뮬레이터에 아래에 붙는 키보드가 안 뜸 → `adb shell settings put secure show_ime_with_hard_keyboard 1`(끝나면 0)
+- 같은 checkout 병렬 발주의 gradle 이 겹치면 `results-generic.bin` 오류 → `flock <스크래치>/gradle.lock ./gradlew …` 로 감싸게 하기
 - 서브 진행 로그 시각을 어림으로 적는 일이 반복 → 발주 진행 로그 줄에 "실제 `date +%H:%M`" 를 명시
-- detekt TooManyFunctions(11) 때문에 엔진 클래스가 명령을 `post(QueueInput)`/`command()` 하나로 합침 → 공개 함수 추가 발주 전 클래스 함수 수 확인
+- 화면 reviewer 가 PNG·`ui-rules.md` 를 안 여는 일이 반복 → Note 에 절대경로와 "Read 로 연다"를 적고 메인이 대표 PNG 를 직접 본다
 - 병렬 발주의 리뷰 결함은 같은 파일을 고치는 진행 중 발주에 SendMessage 로 얹어 충돌 회피
 - 게이트 오탐 회피: 테스트 결과는 `*.xml` 글롭+awk 합산 대신 gradle 요약 줄로, 스크래치 `mkdir`·`unzip`·`curl -o` 는 한 호출씩 리터럴 경로, `> log 2>&1; echo $?` 연쇄 피하기
 - 기존 코드 파일은 Write 전체 재작성 금지(full_rewrite 게이트) → 발주에 "기존 파일은 Edit 로만"

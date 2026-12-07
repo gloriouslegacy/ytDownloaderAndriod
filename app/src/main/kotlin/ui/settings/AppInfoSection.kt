@@ -1,7 +1,5 @@
 package io.github.gloriouslegacy.ytdownloader.ui.settings
 
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,16 +49,18 @@ fun AppInfoSection(
 ) {
     SectionTitle(R.string.settings_app_info)
     SettingRow(stringResource(R.string.settings_version), sub = {
-        Text(BuildConfig.VERSION_NAME, Modifier.testTag("app-version"), style = MaterialTheme.typography.bodySmall)
+        SubText(BuildConfig.VERSION_NAME, Modifier.testTag("app-version"))
     }) {
-        Button(onClick = { onAction(SettingsAction.CheckApp) }, enabled = !checking, modifier = Modifier.testTag("btn-app-update-check")) {
+        OutlinedButton({ onAction(SettingsAction.CheckApp) }, Modifier.testTag("btn-app-update-check"), enabled = !checking) {
             Text(stringResource(R.string.settings_check_update))
         }
     }
-    NoteText(appUpdateNote(result)?.resolve(), "app-update-msg")
-    updateLink(result, abis)?.let { link ->
-        OutlinedButton(onClick = { onAction(SettingsAction.OpenRelease(link.url)) }, modifier = Modifier.testTag("btn-app-open-release")) {
-            Text(stringResource(if (link.apk) R.string.app_download_apk else R.string.common_open_release))
+    val note = appUpdateNote(result) ?: return
+    SettingRow(note.resolve(), labelModifier = Modifier.testTag("app-update-msg")) {
+        updateLink(result, abis)?.let { link ->
+            OutlinedButton({ onAction(SettingsAction.OpenRelease(link.url)) }, Modifier.testTag("btn-app-open-release")) {
+                Text(stringResource(if (link.apk) R.string.app_download_apk else R.string.common_open_release))
+            }
         }
     }
 }

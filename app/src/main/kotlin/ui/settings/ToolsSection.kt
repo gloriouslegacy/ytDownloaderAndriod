@@ -2,8 +2,7 @@ package io.github.gloriouslegacy.ytdownloader.ui.settings
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -54,14 +53,10 @@ fun ToolsSection(
     val versions = tools.versions?.versions.orEmpty()
     SectionTitle(R.string.settings_tools)
     SettingRow(YT_DLP, sub = {
-        Text(
-            versions[ToolId.YtDlp].orEmpty(),
-            Modifier.testTag("tool-ytdlp-version"),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text(checkedText(lastCheck), Modifier.testTag("tool-ytdlp-checked"), style = MaterialTheme.typography.bodySmall)
+        SubText(versions[ToolId.YtDlp].orEmpty(), Modifier.testTag("tool-ytdlp-version"))
+        SubText(checkedText(lastCheck), Modifier.testTag("tool-ytdlp-checked"))
     }) {
-        Button(
+        OutlinedButton(
             onClick = { onAction(SettingsAction.UpdateYtDlp) },
             enabled = tools.enabled,
             modifier = Modifier.testTag("btn-tool-update"),
@@ -70,13 +65,11 @@ fun ToolsSection(
     NoteText(updateNote(tools)?.resolve(), "tool-update-msg")
     VersionRow(FFMPEG, versions[ToolId.Ffmpeg], "tool-ffmpeg-version")
     VersionRow(QUICKJS, versions[ToolId.QuickJs], "tool-quickjs-version")
-    SettingRow(stringResource(R.string.settings_reprepare)) {
-        Button(
-            onClick = { onAction(SettingsAction.ResetTools) },
-            enabled = tools.enabled,
-            modifier = Modifier.testTag("btn-tool-reprepare"),
-        ) { Text(stringResource(R.string.settings_reprepare)) }
-    }
+    OutlinedButton(
+        onClick = { onAction(SettingsAction.ResetTools) },
+        enabled = tools.enabled,
+        modifier = Modifier.padding(horizontal = 16.dp).testTag("btn-tool-reprepare"),
+    ) { Text(stringResource(R.string.settings_reprepare)) }
     NoteText(reprepareNote(tools)?.resolve(), "tool-reprepare-msg")
 }
 
@@ -86,22 +79,17 @@ private fun VersionRow(
     version: String?,
     tag: String,
 ) {
-    SettingRow(name, sub = { Text(version.orEmpty(), Modifier.testTag(tag), style = MaterialTheme.typography.bodySmall) }) {}
+    SettingRow(name, sub = { SubText(version.orEmpty(), Modifier.testTag(tag)) })
 }
 
-/** 버튼 아래 안내 한 줄(prototype `.note`, AppInfoSection 도 쓴다). text 가 null 이면 그리지 않는다. */
+/** 버튼 아래 안내 한 줄(prototype `.note`). text 가 null 이면 그리지 않는다. */
 @Composable
-internal fun NoteText(
+private fun NoteText(
     text: String?,
     tag: String,
 ) {
     text ?: return
-    Text(
-        text,
-        Modifier.padding(bottom = 4.dp).testTag(tag),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-    )
+    SubText(text, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).testTag(tag))
 }
 
 /** "방금 확인"(1분 안) · "<날짜 시각> 확인" · "확인 기록 없음"(F2). */

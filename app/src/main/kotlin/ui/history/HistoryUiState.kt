@@ -1,8 +1,10 @@
 package io.github.gloriouslegacy.ytdownloader.ui.history
 
+import io.github.gloriouslegacy.ytdownloader.engine.EnqueueOutcome
 import io.github.gloriouslegacy.ytdownloader.model.FailureReason
 import io.github.gloriouslegacy.ytdownloader.model.Format
 import io.github.gloriouslegacy.ytdownloader.model.HistoryEntry
+import io.github.gloriouslegacy.ytdownloader.rules.IntakeWarning
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -17,7 +19,6 @@ data class HistoryRowUi(
     val id: Long,
     val kind: HistoryRowKind,
     val title: String,
-    val url: String,
     val format: Format,
     val time: String,
     val failure: FailureReason?,
@@ -66,7 +67,6 @@ data class HistoryUiState(
                 id = entry.id,
                 kind = kind,
                 title = entry.title,
-                url = entry.url,
                 format = entry.format,
                 time = TIME.format(Instant.ofEpochMilli(entry.finishedAt).atZone(zone)),
                 failure = entry.failure,
@@ -86,4 +86,17 @@ sealed interface HistoryMessage {
     ) : HistoryMessage
 
     data object SaveFailed : HistoryMessage
+
+    /** [다시 큐에]가 F3 규칙에 걸림(URL 1개). */
+    data class RequeueWarning(
+        val warning: IntakeWarning,
+    ) : HistoryMessage
 }
+
+/** [다시 큐에]는 한 줄만 넣으므로 남은 줄이 있으면 URL 아님, 추가도 남은 줄도 없으면 중복. 도구 교체 중 거부(F2)는 F3 경고가 아니다. */
+fun requeueWarning(outcome: EnqueueOutcome): IntakeWarning? =
+    when {
+        outcome.rejected || outcome.added > 0 -> null
+        outcome.remaining.isEmpty() -> IntakeWarning.Duplicate
+        else -> IntakeWarning.NotUrl
+    }

@@ -1,9 +1,11 @@
 package io.github.gloriouslegacy.ytdownloader.ui.history
 
+import io.github.gloriouslegacy.ytdownloader.engine.EnqueueOutcome
 import io.github.gloriouslegacy.ytdownloader.model.FailureReason
 import io.github.gloriouslegacy.ytdownloader.model.Format
 import io.github.gloriouslegacy.ytdownloader.model.HistoryEntry
 import io.github.gloriouslegacy.ytdownloader.model.Location
+import io.github.gloriouslegacy.ytdownloader.rules.IntakeWarning
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
@@ -51,6 +53,14 @@ class HistoryUiTest {
         val byId = rows(listOf(success, failed)).associateBy { it.id }
         assertEquals(listOf(HistoryMenuItem.Requeue, HistoryMenuItem.Delete), byId.getValue(3).menu)
         assertEquals(listOf(HistoryMenuItem.Share, HistoryMenuItem.Requeue, HistoryMenuItem.Delete), byId.getValue(1).menu)
+    }
+
+    @Test
+    fun requeueWarningFromOutcome() {
+        assertNull(requeueWarning(EnqueueOutcome(1, emptyList(), rejected = false)))
+        assertEquals(IntakeWarning.Duplicate, requeueWarning(EnqueueOutcome(0, emptyList(), rejected = false)))
+        assertEquals(IntakeWarning.NotUrl, requeueWarning(EnqueueOutcome(0, listOf("hello"), rejected = false)))
+        assertNull(requeueWarning(EnqueueOutcome(0, listOf("https://youtu.be/1"), rejected = true)))
     }
 
     @Test

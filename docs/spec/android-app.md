@@ -1,6 +1,7 @@
 # ytDownloader Android 기능명세
 
 요구사항: docs/requirements/android-app.md. 작성 2026-12-01 (메인). 화면 칸은 prototype 승인(2026-12-01)으로 확정, 인터페이스·배치 칸은 구조 결정(2026-12-01 확정, design/baseline.md)으로 보강.
+배포 형태: 모바일(운영 로그 = F14). 화면 재설계 F16~F20 은 docs/spec/ui-redesign.md — F3·F4·F5·F7·F8·F9·F15 와 화면 동작이 다르면 그쪽이 앞선다(사용자 승인 2026-12-07).
 공통 용어: **앱 전용 폴더** = 앱의 내부 files/cache 폴더(다른 앱이 못 봄). **도구** = yt-dlp(Python 포함), ffmpeg, ffprobe, QuickJS(qjs). **항목** = 큐의 한 줄(URL 1개 + 고정된 옵션). **공용 폴더** = MediaStore 로 쓰는 `Movies/ytDownloader/`(영상)·`Music/ytDownloader/`(음원).
 공통 문구 말투: "~어요/~해 주세요" (Mac 과 같음). 모든 화면 문구는 ko/en 리소스에만 둔다.
 
@@ -239,6 +240,7 @@
 배치: app/src/main/res · app/src/main/AndroidManifest.xml · ~60
 테스트: T15.1 `assembleDebug`·`lint` 통과 / 수동: 에뮬레이터 런처 스크린샷(기본·테마 아이콘)
 [변경 2026-12-05 · 원인: 사용자 요청 · spec-reviewer 예측: 없음] 신설, Mac 아이콘을 벡터로 다시 그림(사용자 답)
+[변경 2026-12-07 · 원인: 요구 변경 · spec-reviewer 예측: 없음] 배경 색 `#3A6EA5` → `#2869D0`(사용자 답 2026-12-08, 12-07 의 `#E65100` 대체), 구현은 F16
 - 확정: 정책 2026-12-05
 - 상태: 완료 2026-12-05
 

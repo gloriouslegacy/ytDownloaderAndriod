@@ -1,0 +1,425 @@
+<!doctype html>
+<!--
+  ytDownloader Android 목업 — 메인 화면 A안(목록 중심 + 추가 시트). 버리는 목업, 제품 코드가 참조하지 않는다.
+  값은 docs/design/ui.md, 요소 id 는 main.html 과 같은 뜻. 행 id 는 종류별 첫 행에만 붙는다(제품에선 반복 템플릿).
+  새 id: btn-open-add(링크 추가), sheet-add, btn-sheet-close, btn-more, menu-more, menu-log, btn-log-close, btn-log-clear, queue-empty, format-kind-video, format-kind-audio, options-summary, snackbar
+  해시: 없음=기본, #empty=큐 비었음, #sheet=추가 시트, #banner=알림 꺼짐 배너, #log=로그 시트
+  폰 틀 밖 조작 단추는 폭 600 이상에서만 보이고 제품에 없다.
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ytDownloader 목업 A안</title>
+<style>
+:root{--surface:#FAF9F9;--container:#EFEDED;--on:#1C1B1B;--on-var:#474645;--outline:#787675;--line:#C9C6C5;--primary:#9A4600;--on-primary:#FFFFFF;--pc:#FFDBC8;--on-pc:#321300;--error:#BA1A1A;color-scheme:light}
+:root[data-theme=dark]{--surface:#131313;--container:#201F1F;--on:#E5E2E1;--on-var:#C9C6C5;--outline:#929090;--line:#474645;--primary:#FFB68A;--on-primary:#522300;--pc:#753400;--on-pc:#FFDBC8;--error:#FFB4AB;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--surface);color:var(--on);font:400 16px/24px system-ui,"Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer}
+button:disabled{cursor:default;opacity:.38}
+:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+svg{width:24px;height:24px;fill:currentColor;flex:none;display:block}
+h1,h2,p{margin:0;font-weight:400}
+.title{text-wrap:balance}
+
+.phone{position:relative;height:100%;background:var(--surface);overflow:hidden}
+.app{height:100%;display:flex;flex-direction:column}
+.status{height:24px;flex:none;padding:4px 16px 0;font:500 12px/20px system-ui,sans-serif;color:var(--on-var)}
+.topbar{height:64px;flex:none;display:flex;align-items:center;padding:0 4px 0 16px}
+.topbar h1{flex:1;font-size:22px;line-height:28px}
+.icon-btn{width:48px;height:48px;border-radius:24px;display:grid;place-items:center;color:var(--on-var);flex:none}
+.text-btn{height:48px;padding:0 12px;border-radius:24px;color:var(--primary);font-weight:500;font-size:14px;white-space:nowrap;flex:none}
+.content{flex:1;min-height:0;overflow-y:auto;padding:0 16px 96px}
+
+.banner{display:grid;grid-template-columns:24px 1fr;gap:0 16px;padding:16px 16px 4px;margin-bottom:8px;background:var(--container);border-radius:12px;font-size:14px;line-height:20px}
+.banner.plain{padding-bottom:16px}
+.banner .text-btn{grid-column:2;justify-self:end;margin-right:-8px}
+.banner svg{color:var(--on-var)}
+.banner.err svg{color:var(--error)}
+
+.head{display:flex;align-items:center;gap:8px;min-height:48px}
+.head h2{flex:1;font-size:16px;font-weight:500}
+.head .sum{font-size:14px;font-weight:400;color:var(--on-var)}
+.head .text-btn{margin-right:-12px}
+
+.now{padding:4px 0 12px}
+.now .title{font-size:22px;line-height:28px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.now .nums{display:flex;align-items:flex-end;justify-content:space-between;margin:16px 0 8px;font-variant-numeric:tabular-nums}
+.now .pct{font-size:56px;line-height:56px;color:var(--primary);letter-spacing:-1px}
+.now .pct small{font-size:22px;letter-spacing:0;margin-left:4px}
+.now .rate{text-align:right;line-height:24px}
+.track{height:8px;border-radius:4px;background:var(--pc);overflow:hidden}
+.track i{display:block;height:100%;border-radius:4px;background:var(--primary)}
+.now .foot{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:14px;color:var(--on-var)}
+.now .foot .text-btn{margin:0 -12px 0 auto}
+.tag{font:500 12px/20px system-ui,"Noto Sans KR",sans-serif;padding:0 8px;border-radius:8px;background:var(--container);color:var(--on-var);white-space:nowrap}
+
+.row{display:flex;align-items:center;gap:16px;min-height:72px;border-top:1px solid var(--line)}
+.row>svg{color:var(--on-var)}
+.row .body{flex:1;min-width:0;padding:12px 0;text-align:left}
+.row .title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.row .meta{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;margin-top:4px;font-size:14px;line-height:20px;color:var(--on-var)}
+.row .why{display:flex;align-items:flex-end;gap:4px;margin-top:4px;color:var(--on-var)}
+.row .why svg{margin:-2px 0;display:none}
+.row .reason{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;font-size:14px;line-height:20px}
+.row .body:disabled{opacity:1}
+.row .body:enabled .why svg{display:block}
+.row .open .why svg{transform:rotate(180deg)}
+.row .open .title,.row .open .reason{-webkit-line-clamp:none}
+.row.failed>svg,.row.failed .state{color:var(--error)}
+.row.failed .state{font-weight:500}
+.row .icon-btn,.row .text-btn{margin-right:-12px}
+
+.empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--on-var);font-size:14px;line-height:20px}
+.empty svg{width:48px;height:48px;margin-bottom:16px}
+.empty h2{font-size:16px;line-height:24px;font-weight:500;color:var(--on);margin-bottom:4px}
+
+.float{position:absolute;left:16px;right:16px;bottom:96px;display:flex;flex-direction:column;align-items:flex-end;gap:16px;pointer-events:none}
+.float>*{pointer-events:auto}
+.fab.mini{width:56px;padding:0 16px}
+.fab.mini span{display:none}
+.fab{display:flex;align-items:center;gap:8px;height:56px;padding:0 24px 0 16px;border-radius:28px;background:var(--pc);color:var(--on-pc);font-weight:500;box-shadow:0 2px 8px rgb(0 0 0/.24)}
+.snack{align-self:stretch;padding:12px 16px;border-radius:12px;background:var(--on);color:var(--surface);font-size:14px}
+.nav{display:flex;height:80px;flex:none;background:var(--container)}
+.nav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;line-height:16px;font-weight:500;color:var(--on-var);text-decoration:none}
+.nav a:focus-visible{outline-offset:-4px}
+.nav span{width:64px;height:32px;border-radius:16px;display:grid;place-items:center}
+.nav [aria-current]{color:var(--on)}
+.nav [aria-current] span{background:var(--pc);color:var(--on-pc)}
+
+.menu{position:absolute;top:80px;right:8px;z-index:2;min-width:160px;padding:8px 0;border-radius:12px;background:var(--container);box-shadow:0 2px 8px rgb(0 0 0/.32)}
+.menu button{display:block;width:100%;height:48px;padding:0 16px;text-align:left}
+.menu button:focus-visible{outline-offset:-4px}
+.scrim{position:absolute;inset:0;z-index:3;background:rgb(0 0 0/.4)}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:4;max-height:calc(100% - 56px);display:flex;flex-direction:column;background:var(--container);border-radius:28px 28px 0 0}
+.sheet::before{content:"";width:32px;height:4px;border-radius:2px;background:var(--outline);margin:16px auto 4px;flex:none}
+.sheet-head{display:flex;align-items:center;flex:none;padding:0 4px 0 16px}
+.sheet-head h2{flex:1;font-size:22px;line-height:28px}
+.sheet-body{overflow-y:auto;min-height:0;padding:8px 16px 0}
+.sheet-foot{flex:none;padding:16px 16px 24px}
+.primary{width:100%;height:56px;border-radius:28px;background:var(--primary);color:var(--on-primary);font-weight:500}
+.primary:disabled{background:var(--line);color:var(--on);opacity:.6}
+
+.label{display:block;font-size:16px;font-weight:500;margin-bottom:8px}
+.field{position:relative}
+.input{width:100%;border:1px solid var(--outline);border-radius:12px;background:transparent;padding:12px 16px}
+.input:focus{outline:2px solid var(--primary);outline-offset:-1px}
+.input::placeholder{color:var(--on-var);opacity:1}
+.input:disabled{opacity:.38}
+textarea.input{display:block;height:104px;padding-right:56px;resize:none}
+.field .icon-btn{position:absolute;top:4px;right:4px;color:var(--primary)}
+.error{color:var(--error);font-size:14px;line-height:20px;margin-top:8px}
+.block{margin-top:24px}
+.seg{display:flex;border:1px solid var(--outline);border-radius:24px;overflow:hidden}
+.seg button{flex:1;height:48px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:500}
+.seg button+button{border-left:1px solid var(--outline)}
+.seg button:focus-visible{outline-offset:-4px;border-radius:24px}
+.seg svg,.chip svg{width:16px;height:16px;display:none}
+[aria-pressed=true] svg{display:block}
+.seg [aria-pressed=true]{background:var(--pc);color:var(--on-pc)}
+.chips{display:flex;flex-wrap:wrap;gap:0 8px;margin-top:8px}
+.chip{height:48px;display:flex;align-items:center;border-radius:8px}
+.chip span{display:flex;align-items:center;gap:4px;height:32px;padding:0 12px;border:1px solid var(--outline);border-radius:8px;font-size:14px;font-weight:500}
+.chip[aria-pressed=true] span{background:var(--pc);color:var(--on-pc);border-color:var(--pc);padding:0 8px}
+
+.options{margin-top:16px;border-top:1px solid var(--line)}
+.options summary{display:flex;align-items:center;gap:16px;min-height:72px;cursor:pointer;list-style:none}
+.options summary::-webkit-details-marker{display:none}
+.options summary:focus-visible{outline-offset:-3px}
+.options summary>span{flex:1;font-weight:500}
+.options summary small{display:block;font-size:14px;line-height:20px;font-weight:400;color:var(--on-var)}
+.options summary svg{color:var(--on-var)}
+.options[open] summary svg{transform:rotate(180deg)}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px}
+.opt .input{width:88px;height:48px;padding:0 16px}
+.switch{appearance:none;width:52px;height:48px;margin:0;flex:none;position:relative;cursor:pointer}
+.switch::before{content:"";position:absolute;inset:8px 0;border:2px solid var(--outline);border-radius:16px;background:var(--container)}
+.switch::after{content:"";position:absolute;top:16px;left:8px;width:16px;height:16px;border-radius:8px;background:var(--outline)}
+.switch:checked::before{background:var(--primary);border-color:var(--primary)}
+.switch:checked::after{left:28px;background:var(--on-primary)}
+.switch:disabled{opacity:.38;cursor:default}
+#log-text{margin:0;min-height:240px;font:400 12px/20px ui-monospace,monospace;white-space:pre-wrap;color:var(--on-var)}
+#log-panel .sheet-body{padding-bottom:24px}
+
+.mock{display:none}
+@media (min-width:600px){
+  body{height:auto;min-height:100%;display:flex;justify-content:center;align-items:flex-start;gap:24px;padding:24px;background:var(--line)}
+  .phone{width:412px;height:860px;flex:none;border-radius:28px}
+  .mock{display:flex;flex-direction:column;width:160px;gap:8px;font-size:14px}
+  .mock button{height:40px;border-radius:20px;background:var(--surface)}
+}
+</style>
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M19.43 12.98c.04-.32.07-.64.07-.98 0-.34-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.09-.16-.26-.25-.44-.25-.06 0-.12.01-.17.03l-2.49 1c-.52-.4-1.08-.73-1.69-.98l-.38-2.65C14.46 2.18 14.25 2 14 2h-4c-.25 0-.46.18-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1c-.06-.02-.12-.03-.18-.03-.17 0-.34.09-.43.25l-2 3.46c-.13.22-.07.49.12.64l2.11 1.65c-.04.32-.07.65-.07.98 0 .33.03.66.07.98l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.09.16.26.25.44.25.06 0 .12-.01.17-.03l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.06.02.12.03.18.03.17 0 .34-.09.43-.25l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65zm-1.98-1.71c.04.31.05.52.05.73 0 .21-.02.43-.05.73l-.14 1.13.89.7 1.08.84-.7 1.21-1.27-.51-1.04-.42-.9.68c-.43.32-.84.56-1.25.73l-1.06.43-.16 1.13-.2 1.35h-1.4l-.19-1.35-.16-1.13-1.06-.43c-.43-.18-.83-.41-1.23-.71l-.91-.7-1.06.43-1.27.51-.7-1.21 1.08-.84.89-.7-.14-1.13c-.03-.31-.05-.54-.05-.74s.02-.43.05-.73l.14-1.13-.89-.7-1.08-.84.7-1.21 1.27.51 1.04.42.9-.68c.43-.32.84-.56 1.25-.73l1.06-.43.16-1.13.2-1.35h1.39l.19 1.35.16 1.13 1.06.43c.43.18.83.41 1.23.71l.91.7 1.06-.43 1.27-.51.7 1.21-1.07.85-.89.7.14 1.13zM12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></symbol>
+  <symbol id="i-waiting" viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></symbol>
+  <symbol id="i-failed" viewBox="0 0 24 24"><path d="M11 15h2v2h-2zm0-8h2v6h-2zm.99-5C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/></symbol>
+  <symbol id="i-done" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm4.59-12.42L10 14.17l-2.59-2.58L6 13l4 4 8-8z"/></symbol>
+  <symbol id="i-skipped" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM8 9.86L11.03 12 8 14.14V9.86zM16 6h2v12h-2z"/></symbol>
+  <symbol id="i-delete" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM8 9h8v10H8V9zm7.5-5l-1-1h-5l-1 1H5v2h14V4z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><path d="M19 2h-4.18C14.4.84 13.3 0 12 0S9.6.84 9.18 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H5V4h2v3h10V4h2v16z"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zm-8 2V5h2v6h1.17L12 13.17 9.83 11H11zm-6 7h14v2H5z"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5v6z"/></symbol>
+</svg>
+
+<div class="phone">
+  <div class="app" id="app">
+    <div class="status" aria-hidden="true">9:41</div>
+    <header class="topbar">
+      <h1>ytDownloader</h1>
+      <a class="icon-btn" id="btn-settings" href="settings.html" aria-label="설정"><svg><use href="#i-settings"/></svg></a>
+      <button class="icon-btn" id="btn-more" aria-label="더보기" aria-haspopup="menu" aria-expanded="false"><svg><use href="#i-more"/></svg></button>
+    </header>
+    <div class="menu" id="menu-more" role="menu" hidden><button id="btn-clear-done" role="menuitem">완료 항목 지우기</button><button id="menu-log" role="menuitem">로그</button></div>
+
+    <main class="content">
+      <div class="banner plain" id="banner-tools-preparing" hidden><svg><use href="#i-waiting"/></svg><p>도구 준비 중…</p></div>
+      <div class="banner err" id="banner-tools-failed" hidden><svg><use href="#i-failed"/></svg><p id="banner-tools-failed-reason">도구를 준비하지 못했어요: 저장 공간이 부족해요</p><button class="text-btn" id="btn-tools-retry">재시도</button></div>
+      <div class="banner plain" id="banner-tools-ready" hidden><svg><use href="#i-done"/></svg><p>준비 완료</p></div>
+      <div class="banner" id="banner-app-update" hidden><svg><use href="#i-download"/></svg><p>새 버전 v1.2.0 있음</p><button class="text-btn" id="btn-open-release">APK 내려받기</button></div>
+      <div class="banner" id="banner-notif-off" hidden><svg><use href="#i-bell"/></svg><p>알림이 꺼져 있어요. 진행 상황을 상태바에서 보려면 허용해 주세요</p><button class="text-btn" id="btn-notif-allow">허용하기</button></div>
+
+      <div class="head" id="queue-head">
+        <h2 class="sum" id="queue-summary"></h2>
+        <button class="text-btn" id="btn-stop-all">전체 중지</button>
+        <button class="text-btn" id="btn-resume" hidden>재개</button>
+      </div>
+      <div id="queue-list"></div>
+      <div class="empty" id="queue-empty" hidden>
+        <svg><use href="#i-download"/></svg>
+        <h2>큐가 비어 있어요</h2>
+        <p>링크를 추가하거나<br>다른 앱에서 공유해 주세요</p>
+      </div>
+    </main>
+
+    <div class="float">
+      <button class="fab" id="btn-open-add" aria-label="링크 추가"><svg><use href="#i-add"/></svg><span>링크 추가</span></button>
+      <div class="snack" id="snackbar" role="status" hidden></div>
+    </div>
+    <nav class="nav">
+      <a id="nav-queue" href="main-a.html" aria-current="page"><span><svg><use href="#i-download"/></svg></span>큐</a>
+      <a id="nav-history" href="history.html"><span><svg><use href="#i-history"/></svg></span>기록</a>
+    </nav>
+  </div>
+
+  <div class="scrim" id="scrim" hidden></div>
+
+  <section class="sheet" id="sheet-add" role="dialog" aria-modal="true" aria-labelledby="sheet-add-title" hidden>
+    <div class="sheet-head"><h2 id="sheet-add-title">링크 추가</h2><button class="icon-btn" id="btn-sheet-close" data-close aria-label="닫기"><svg><use href="#i-close"/></svg></button></div>
+    <div class="sheet-body">
+      <label class="label" for="input-urls">URL</label>
+      <div class="field">
+        <textarea class="input" id="input-urls" inputmode="url" spellcheck="false" placeholder="줄마다 URL 하나씩 입력해 주세요"></textarea>
+        <button class="icon-btn" id="btn-paste" aria-label="붙여넣기"><svg><use href="#i-paste"/></svg></button>
+      </div>
+      <p class="error" id="url-warning" role="alert" hidden></p>
+
+      <div class="block" id="format-chips">
+        <span class="label">포맷</span>
+        <div class="seg">
+          <button id="format-kind-video" data-kind="video" aria-pressed="true"><svg><use href="#i-check"/></svg>영상 (mp4)</button>
+          <button id="format-kind-audio" data-kind="audio" aria-pressed="false"><svg><use href="#i-check"/></svg>음원</button>
+        </div>
+        <div class="chips" data-chips="video">
+          <button class="chip" id="format-best" aria-pressed="true"><span><svg><use href="#i-check"/></svg>최고화질</span></button>
+          <button class="chip" id="format-1080" aria-pressed="false"><span><svg><use href="#i-check"/></svg>1080p</span></button>
+          <button class="chip" id="format-720" aria-pressed="false"><span><svg><use href="#i-check"/></svg>720p</span></button>
+          <button class="chip" id="format-480" aria-pressed="false"><span><svg><use href="#i-check"/></svg>480p</span></button>
+        </div>
+        <div class="chips" data-chips="audio" hidden>
+          <button class="chip" id="format-mp3" aria-pressed="true"><span><svg><use href="#i-check"/></svg>mp3</span></button>
+          <button class="chip" id="format-audio" aria-pressed="false"><span><svg><use href="#i-check"/></svg>오디오 원본</span></button>
+          <button class="chip" id="format-flac" aria-pressed="false"><span><svg><use href="#i-check"/></svg>FLAC</span></button>
+        </div>
+      </div>
+
+      <details class="options" id="options-panel">
+        <summary><span>옵션<small id="options-summary"></small></span><svg><use href="#i-expand"/></svg></summary>
+        <label class="opt">자막<input type="checkbox" role="switch" class="switch" id="opt-subs"></label>
+        <label class="opt">자막 언어<input class="input" id="opt-subs-lang" value="ko"></label>
+        <label class="opt">썸네일<input type="checkbox" role="switch" class="switch" id="opt-thumb"></label>
+        <label class="opt">구조화 폴더<input type="checkbox" role="switch" class="switch" id="opt-structured"></label>
+        <label class="opt">재생목록·채널 최대 N개<input class="input" id="opt-max-n" inputmode="numeric" value="5"></label>
+        <p class="error" id="opt-max-n-error" hidden>1~999 사이로 입력해 주세요</p>
+        <label class="opt">단일 영상만<input type="checkbox" role="switch" class="switch" id="opt-single"></label>
+      </details>
+    </div>
+    <div class="sheet-foot"><button class="primary" id="btn-add-queue" disabled>큐에 추가</button></div>
+  </section>
+
+  <section class="sheet" id="log-panel" role="dialog" aria-modal="true" aria-labelledby="log-title" hidden>
+    <div class="sheet-head"><h2 id="log-title">로그</h2><button class="text-btn" id="btn-log-copy">복사</button><button class="text-btn" id="btn-log-clear">지우기</button><button class="icon-btn" id="btn-log-close" data-close aria-label="닫기"><svg><use href="#i-close"/></svg></button></div>
+    <div class="sheet-body"><pre id="log-text" tabindex="0">── 2019 여름 캠핑 브이로그 ──
+[youtube] gone123: Downloading webpage
+ERROR: [youtube] gone123: Video unavailable
+── 서울 야경 드라이브 4K | 한강 다리 열두 곳을 따라 달리는 밤 ──
+[youtube] abc: Downloading webpage
+[download]  42.0% of 198.40MiB at 3.10MiB/s ETA 00:37</pre></div>
+  </section>
+</div>
+
+<aside class="mock" aria-label="목업 조작">
+  <button data-hash="">기본</button>
+  <button data-hash="empty">큐 비었음</button>
+  <button data-hash="sheet">추가 시트</button>
+  <button data-hash="log">로그 시트</button>
+  <button data-hash="banner">알림 꺼짐</button>
+  <button data-banner="banner-app-update">새 버전</button>
+  <button data-banner="banner-tools-preparing">도구 준비 중</button>
+  <button data-banner="banner-tools-failed">도구 준비 실패</button>
+  <button data-banner="banner-tools-ready">준비 완료</button>
+  <button id="mock-theme">밝게/어둡게</button>
+</aside>
+
+<script>
+const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
+const root=document.documentElement,dark=matchMedia('(prefers-color-scheme: dark)');
+const followSystem=()=>root.dataset.theme=dark.matches?'dark':'light';
+followSystem();dark.onchange=followSystem;
+
+const DEMO=[
+  {state:'running',title:'서울 야경 드라이브 4K | 한강 다리 열두 곳을 따라 달리는 밤',fmt:'최고화질',pct:42,rate:'3.1MB/s',eta:'0:37'},
+  {state:'waiting',title:'집에서 굽는 사워도우, 실패 없는 첫 빵',fmt:'mp3'},
+  {state:'waiting',title:'기타 독학 30일 코스',fmt:'720p',list:true},
+  {state:'failed',title:'2019 여름 캠핑 브이로그',fmt:'1080p',reason:'영상을 볼 수 없음: Video unavailable'},
+  {state:'done',title:'비 오는 날 듣는 피아노 1시간',fmt:'FLAC'},
+  {state:'done',exists:true,title:'새벽에 듣는 재즈 모음',fmt:'mp3'}];
+const LABEL={waiting:'대기',failed:'실패',skipped:'건너뜀',done:'완료'};
+const ENDED=['done','failed','skipped'];
+let items=[],stopped=false,snackTimer;
+const of=(...s)=>items.filter(i=>s.includes(i.state));
+const esc=s=>s.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const icon=n=>`<svg><use href="#i-${n}"/></svg>`;
+
+function nowHtml(i){
+  return `<article class="now" id="queue-row-running"><h2 class="title">${esc(i.title)}</h2>
+    <div class="nums" id="row-progress-text"><span class="pct">${i.pct||0}<small>%</small></span>${i.rate?`<span class="rate">${i.rate}<br>남은 ${i.eta}</span>`:''}</div>
+    <div class="track" id="row-progress-bar" role="progressbar" aria-label="진행" aria-valuenow="${i.pct||0}"><i style="width:${i.pct||0}%"></i></div>
+    <div class="foot"><span id="row-stage">다운로드 중</span><span class="tag">${i.fmt}</span>${i.list?'<span id="row-playlist-count">1/5</span>':''}
+    <button class="text-btn" id="btn-row-skip" data-act="skip" data-i="${items.indexOf(i)}">건너뛰기</button></div></article>`;
+}
+function rowHtml(i,n,list){
+  const s=i.state,first=list.findIndex(x=>x.state===s)===n,id=v=>first?`id="${v}"`:'',at=`data-i="${items.indexOf(i)}"`;
+  const act=s==='waiting'?`<button class="icon-btn" ${id('btn-row-delete')} data-act="delete" ${at} aria-label="삭제">${icon('delete')}</button>`
+    :s==='done'?'':`<button class="text-btn" ${id('btn-row-retry-'+s)} data-act="retry" ${at}>재시도</button>`;
+  const tag=s==='failed'?'button':'div';
+  return `<article class="row ${s}" ${i.exists?'id="queue-row-done-exists"':id('queue-row-'+s)}>${icon(s)}<${tag} class="body"${s==='failed'?' data-act="open" aria-expanded="false"':''}>
+    <span class="title">${esc(i.title)}</span><span class="meta"><span class="state">${i.exists?'완료 · 이미 있음':LABEL[s]}</span><span class="tag">${i.fmt}</span>${i.list?'재생목록':''}</span>
+    ${i.reason?`<span class="why"><span class="reason" ${id('row-failed-reason')}>${esc(i.reason)}</span>${icon('expand')}</span>`:''}</${tag}>${act}</article>`;
+}
+function render(){
+  if(!stopped&&!of('running').length&&of('waiting').length)of('waiting')[0].state='running';
+  const done=of('done');
+  $('queue-summary').textContent=`${of('waiting').length}개 대기, ${of('running').length}개 진행, ${of('failed').length}개 실패`;
+  $('queue-list').innerHTML=of('running').map(nowHtml).join('')+[...of('waiting'),...of('failed','skipped')].map(rowHtml).join('')
+    +(done.length?`<div class="head"><h2>완료</h2></div>`:'')+done.map(rowHtml).join('');
+  $('queue-head').hidden=!items.length;$('queue-empty').hidden=!!items.length;
+  $('btn-stop-all').hidden=stopped;$('btn-resume').hidden=!stopped;
+  $('btn-clear-done').disabled=!of(...ENDED).length;
+  markLong();
+}
+// 사유가 한 줄을 넘는 실패 행만 펼칠 수 있다
+function markLong(){
+  all('.row.failed .body').forEach(b=>{
+    b.classList.remove('open');b.disabled=true;
+    const r=b.querySelector('.reason');
+    b.disabled=r.scrollHeight<=r.clientHeight;b.setAttribute('aria-expanded',false);
+  });
+}
+addEventListener('resize',markLong);
+document.querySelector('.content').onscroll=e=>$('btn-open-add').classList.toggle('mini',e.target.scrollTop>0);
+// 제품 QueueMachine.clearDone 과 같이 끝난 항목(완료·실패·건너뜀)을 모두 지운다
+$('btn-clear-done').onclick=()=>{items=items.filter(i=>!ENDED.includes(i.state));render()};
+$('queue-list').onclick=e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const i=items[b.dataset.i],act=b.dataset.act;
+  if(act==='open'){b.setAttribute('aria-expanded',b.classList.toggle('open'));return}
+  if(act==='skip')i.state='skipped';
+  if(act==='delete')items=items.filter(x=>x!==i);
+  if(act==='retry')items=[...items.filter(x=>x!==i),{...i,state:'waiting',reason:'',pct:0,rate:''}];
+  render();
+};
+$('btn-stop-all').onclick=()=>{of('running').forEach(i=>i.state='skipped');stopped=true;render()};
+$('btn-resume').onclick=()=>{stopped=false;render()};
+
+let opener;
+function openSheet(id){opener=id==='log-panel'?'btn-more':'btn-open-add';$(id).hidden=$('scrim').hidden=false;$('app').inert=true}
+function closeSheet(){if($('scrim').hidden)return;all('.sheet').forEach(s=>s.hidden=true);$('scrim').hidden=true;$('app').inert=false;$(opener).focus({focusVisible:false})}
+function toggleMenu(show){$('menu-more').hidden=!show;$('btn-more').setAttribute('aria-expanded',show)}
+$('btn-open-add').onclick=()=>{openSheet('sheet-add');$('input-urls').focus()};
+$('btn-more').onclick=e=>{e.stopPropagation();toggleMenu($('menu-more').hidden)};
+$('menu-log').onclick=()=>{openSheet('log-panel');$('btn-log-close').focus()};
+document.addEventListener('click',()=>toggleMenu(false));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){toggleMenu(false);closeSheet()}});
+$('scrim').onclick=closeSheet;all('[data-close]').forEach(b=>b.onclick=closeSheet);
+
+const isAudio=()=>$('format-kind-audio').getAttribute('aria-pressed')==='true';
+const toolsReady=()=>$('banner-tools-preparing').hidden&&$('banner-tools-failed').hidden;
+function refresh(){
+  const audio=isAudio(),n=$('opt-max-n').value,ok=/^\d+$/.test(n)&&+n>=1&&+n<=999;
+  if(audio)$('opt-subs').checked=false;
+  $('opt-subs').disabled=$('opt-subs-lang').disabled=audio;
+  $('opt-max-n-error').hidden=ok;
+  $('options-summary').textContent=[$('opt-subs').checked?`자막 ${$('opt-subs-lang').value}`:'자막 끔',$('opt-thumb').checked&&'썸네일',$('opt-structured').checked&&'구조화 폴더',
+    $('opt-single').checked?'단일 영상만':ok&&`재생목록 ${n}개까지`].filter(Boolean).join(', ');
+  $('btn-add-queue').disabled=!toolsReady()||!ok||!$('input-urls').value.trim();
+}
+$('sheet-add').addEventListener('input',refresh);
+$('format-chips').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  [...b.parentElement.children].forEach(x=>x.setAttribute('aria-pressed',x===b));
+  if(b.dataset.kind)all('[data-chips]').forEach(c=>c.hidden=c.dataset.chips!==b.dataset.kind);
+  refresh();
+};
+// 목업: 실제 클립보드 대신 예시 줄을 끝에 덧붙인다
+$('btn-paste').onclick=()=>{const t=$('input-urls');t.value=(t.value.trim()?t.value.replace(/\n*$/,'\n'):'')+'https://youtu.be/xyz123';refresh()};
+$('btn-add-queue').onclick=()=>{
+  const fmt=document.querySelector('[data-chips]:not([hidden]) [aria-pressed=true]').textContent.trim();
+  const lines=$('input-urls').value.split('\n').map(s=>s.trim()).filter(Boolean),rest=lines.splice(10000),bad=[],warn=[];
+  let dup=0,added=0;
+  for(const url of lines){
+    if(!/^https?:\/\/\S+$/i.test(url))bad.push(url);
+    else if(of('waiting','running').some(i=>i.url===url&&i.fmt===fmt))dup++;
+    else{items.push({state:'waiting',title:url,url,fmt});added++}
+  }
+  if(bad.length)warn.push(`URL 이 아닌 줄 ${bad.length}개는 추가하지 않았어요`);
+  if(dup)warn.push(`이미 큐에 있는 URL ${dup}개는 건너뛰었어요`);
+  if(rest.length)warn.push(`한 번에 10,000줄까지 추가돼요. 나머지 ${rest.length}줄은 입력창에 남겼어요`);
+  $('input-urls').value=[...bad,...rest].join('\n');
+  $('url-warning').innerHTML=warn.join('<br>');$('url-warning').hidden=!warn.length;
+  refresh();render();
+  if(!warn.length){closeSheet();snack(`${added}개를 큐에 넣었어요`)}
+};
+function snack(text){$('snackbar').textContent=text;$('snackbar').hidden=false;clearTimeout(snackTimer);snackTimer=setTimeout(()=>$('snackbar').hidden=true,4000)}
+$('btn-log-copy').onclick=()=>navigator.clipboard?.writeText($('log-text').textContent);
+$('btn-log-clear').onclick=()=>{$('log-text').textContent='';$('btn-log-clear').disabled=$('btn-log-copy').disabled=true};
+
+function showBanner(id){all('.banner').forEach(b=>b.hidden=b.id!==id);refresh()}
+$('btn-notif-allow').onclick=$('btn-open-release').onclick=()=>showBanner('');
+$('btn-tools-retry').onclick=()=>showBanner('banner-tools-preparing');
+function applyHash(){
+  const h=location.hash.slice(1);
+  closeSheet();stopped=false;items=h==='empty'?[]:DEMO.map(i=>({...i}));
+  $('input-urls').value=h==='sheet'?'https://youtu.be/xyz123\nhttps://youtu.be/kQ8mT2':'';
+  render();showBanner(h==='banner'?'banner-notif-off':'');
+  if(h==='sheet')openSheet('sheet-add');
+  if(h==='log')openSheet('log-panel');
+}
+addEventListener('hashchange',applyHash);applyHash();
+all('[data-hash]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.hash;applyHash()});
+all('[data-banner]').forEach(b=>b.onclick=()=>showBanner(b.dataset.banner));
+$('mock-theme').onclick=()=>root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';
+</script>
+</body>
+</html>

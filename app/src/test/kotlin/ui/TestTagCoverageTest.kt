@@ -21,6 +21,7 @@ class TestTagCoverageTest {
             "phone" to "목업 휴대폰 프레임",
             "sheet-layer" to "목업 시트 감싸개(ShareActivity 창이 대신함)",
             "share-scrim" to "ModalBottomSheet 가 그리는 scrim",
+            "history-url" to "기록 행에서 URL 줄을 뺐다(F19, 사용자 답 2026-12-07)",
         )
 
     /** 코드가 조립하는 태그: id → 그 태그를 만드는 소스 조각(리터럴이 없으니 조각으로 찾는다). */
@@ -28,7 +29,7 @@ class TestTagCoverageTest {
         mapOf(
             "set-max-n-error" to "\"\$tag-error\"",
             "set-subs-lang-error" to "\"\$tag-error\"",
-        ) + listOf("best", "1080", "720", "480", "mp3", "audio", "flac").associate { "share-format-$it" to "\"share-format-\${" }
+        ) + listOf("best", "1080", "720", "480", "mp3", "audio", "flac").associate { "share-format-$it" to "\"share-\$it\"" }
 
     private fun ids(): Set<String> =
         screens

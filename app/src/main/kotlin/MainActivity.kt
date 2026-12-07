@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
@@ -24,12 +25,13 @@ class MainActivity : ComponentActivity() {
 
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // 회전 등 재생성 때는 원래 Intent 를 다시 읽지 않는다(사용자가 고른 탭은 rememberSaveable 이 지킴).
         if (savedInstanceState == null) readTab(intent)
         setContent {
             YtDownloaderTheme {
-                // uiautomator dump 에서 testTag 가 resource-id 로 보이게(D7)
+                // uiautomator dump 에서 testTag 가 resource-id 로 보이게(D7). 키보드 자리는 입력칸이 있는 설정 화면만 safeDrawing 으로 비운다(F16)
                 Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
                     AppNav(historyRequests)
                 }
